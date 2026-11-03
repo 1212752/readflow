@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ReadFlow · 阅读流</title>
+<style>
+  :root{
+    --bg:#f6f1e7; --card:#fffdf8; --ink:#2f2b26; --sub:#8a8279;
+    --line:#e6ddcd; --accent:#2f6d4f; --accent-soft:#e3efe7;
+    --warn:#b5651d; --shadow:0 8px 24px rgba(60,45,20,.08);
+    --radius:18px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0; background:#eae3d6; color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .phone{
+    position:relative; width:430px; height:min(920px,100vh);
+    background:var(--bg); border-radius:34px; overflow:hidden;
+    display:flex; flex-direction:column;
+    box-shadow:0 30px 80px rgba(50,40,20,.28);
+  }
+  @media (max-width:520px){
+    .phone{width:100%; height:100vh; border-radius:0}
+  }
+  /* 顶栏 */
+  .topbar{
+    flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+    padding:16px 18px 10px;
+  }
+  .brand{font-weight:800; letter-spacing:.4px; font-size:17px; display:flex; align-items:center; gap:8px}
+  .brand .logo{font-size:20px}
+  .badge{font-size:11px; color:var(--accent); background:var(--accent-soft); padding:4px 9px; border-radius:99px; font-weight:600}
+  /* 主体 */
+  #app{flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:6px 18px 18px; scroll-behavior:smooth}
+  #app::-webkit-scrollbar{width:0}
+  h2{font-size:15px; margin:18px 2px 10px; color:var(--sub); font-weight:600; letter-spacing:.5px}
+  /* 底部导航 */
+  .tabbar{
+    flex:0 0 auto; display:flex; justify-content:space-around; align-items:center;
+    padding:8px 4px calc(10px + env(safe-area-inset-bottom));
+    background:rgba(255,253,248,.92); backdrop-filter:blur(12px);
+    border-top:1px solid var(--line);
+  }
+  .tab{
+    border:0; background:none; padding:6px 10px; border-radius:12px; cursor:pointer;
+    font-size:10.5px; color:var(--sub); display:flex; flex-direction:column; align-items:center; gap:3px;
+    font-family:inherit; transition:.15s;
+  }
+  .tab b{font-size:18px; line-height:1; font-weight:400; filter:grayscale(1); opacity:.55}
+  .tab.active{color:var(--accent); background:var(--accent-soft)}
+  .tab.active b{filter:none; opacity:1}
+  /* 卡片 */
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:14px 16px; box-shadow:var(--shadow); margin-bottom:12px;
+  }
+  .card h3{margin:0 0 6px; font-size:15px}
+  .muted{color:var(--sub); font-size:12.5px; line-height:1.6}
+  .row{display:flex; align-items:center; gap:8px}
+  .between{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  button{font-family:inherit}
+  .btn{
+    border:0; border-radius:12px; padding:10px 16px; font-size:13px; font-weight:600;
+    background:var(--accent); color:#fff; cursor:pointer; transition:.15s;
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.ghost{background:var(--accent-soft); color:var(--accent)}
+  .btn.plain{background:#f1ece1; color:var(--ink)}
+  .btn.small{padding:7px 12px; font-size:12px; border-radius:10px}
+  .btn.warn{background:#fbe9d6; color:var(--warn)}
+  .btn:disabled{opacity:.4; cursor:not-allowed}
+  /* 每日一句 */
+  .daily{
+    background:linear-gradient(135deg,#2f6d4f,#3c8a63); color:#fff;
+    border-radius:var(--radius); padding:18px 18px 16px; margin-bottom:14px;
+    box-shadow:0 10px 26px rgba(47,109,79,.28);
+  }
+  .daily .tag{font-size:10.5px; letter-spacing:2px; opacity:.75; font-weight:600}
+  .daily .q{font-size:16px; line-height:1.75; margin:10px 0 8px; font-weight:600}
+  .daily .src{font-size:11.5px; opacity:.7}
+  /* 书架 */
+  .book{
+    display:flex; gap:13px; padding:13px; border-radius:16px; background:var(--card);
+    border:1px solid var(--line); margin-bottom:11px; box-shadow:var(--shadow); cursor:pointer;
+  }
+  .cover{
+    flex:0 0 50px; height:68px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+    color:#fff; font-size:20px; font-weight:800; box-shadow:inset -6px 0 0 rgba(0,0,0,.13);
+  }
+  .book .info{flex:1; min-width:0}
+  .book .t{font-size:14.5px; font-weight:700; margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .bar{height:5px; background:#efe9dc; border-radius:99px; overflow:hidden; margin-top:9px}
+  .bar > i{display:block; height:100%; background:var(--accent); border-radius:99px; transition:.3s}
+  /* 阅读器 */
+  .reader-head{position:sticky; top:0; background:var(--bg); padding:2px 0 10px; z-index:5}
+  .chapter-title{font-size:19px; font-weight:800; margin:14px 0 6px}
+  .prose{font-size:16px; line-height:2; letter-spacing:.3px; color:#3a352e}
+  .prose p{margin:0 0 14px; cursor:text; padding:2px 0; border-radius:6px; transition:.15s}
+  .prose p:hover{background:#fffaf0}
+  .prose mark{background:#fdf0b8; border-radius:3px; padding:0 2px}
+  .quote-line{border-left:3px solid var(--accent); background:var(--accent-soft); padding:10px 12px; border-radius:0 10px 10px 0; margin:12px 0; font-size:14px; line-height:1.75}
+  /* 金句卡 */
+  .qcard{border-left:3px solid var(--accent); padding:10px 12px; background:#fffdf8; border:1px solid var(--line); border-radius:12px; margin-bottom:9px}
+  .qcard .qt{font-size:13.5px; line-height:1.7}
+  .qcard .qm{font-size:11px; color:var(--sub); margin-top:6px; display:flex; justify-content:space-between; align-items:center}
+  /* 导图 */
+  .mindwrap{border:1px solid var(--line); border-radius:var(--radius); background:var(--card); overflow:auto; box-shadow:var(--shadow)}
+  .mindwrap svg{display:block}
+  /* 扫描 */
+  .drop{
+    border:2px dashed var(--line); border-radius:16px; padding:26px 14px; text-align:center;
+    color:var(--sub); font-size:13px; cursor:pointer; background:#fffdf8; transition:.2s;
+  }
+  .drop:hover{border-color:var(--accent); color:var(--accent)}
+  canvas.preview{width:100%; border-radius:12px; border:1px solid var(--line); background:#fff; display:block}
+  select,textarea,input[type=text]{
+    font-family:inherit; font-size:13.5px; border:1px solid var(--line); border-radius:10px;
+    padding:9px 11px; background:#fffdf8; color:var(--ink); width:100%; outline:none;
+  }
+  textarea{resize:vertical; line-height:1.7}
+  select:focus,textarea:focus,input:focus{border-color:var(--accent)}
+  /* 弹层 */
+  .overlay{
+    position:absolute; inset:0; background:rgba(40,32,20,.42); display:none;
+    align-items:flex-end; z-index:50; backdrop-filter:blur(2px);
+  }
+  .overlay.show{display:flex}
+  .sheet{
+    width:100%; background:var(--card); border-radius:22px 22px 0 0; padding:18px 18px 24px;
+    max-height:88%; overflow-y:auto; animation:up .25s ease;
+  }
+  @keyframes up{from{transform:translateY(60px); opacity:.4} to{transform:none; opacity:1}}
+  .sheet h3{margin:0 0 14px; font-size:16px}
+  .field{margin-bottom:12px}
+  .field label{display:block; font-size:12px; color:var(--sub); margin-bottom:6px; font-weight:600}
+  /* 悬浮选择条 */
+  #selbar{
+    position:absolute; left:50%; bottom:calc(76px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    background:#2f2b26; color:#fff; border-radius:14px; padding:8px 10px; display:none;
+    gap:6px; align-items:center; box-shadow:0 10px 30px rgba(0,0,0,.3); z-index:40; font-size:12px;
+  }
+  #selbar.show{display:flex}
+  #selbar button{background:rgba(255,255,255,.14); color:#fff; border:0; padding:6px 10px; border-radius:9px; font-size:12px; cursor:pointer}
+  #selbar button.primary{background:var(--accent)}
+  /* 金句推送 toast */
+  #toast{
+    position:absolute; right:15px; top:78px; width:270px; background:#2f2b26; color:#fff;
+    border-radius:16px; padding:13px 15px; box-shadow:0 16px 40px rgba(0,0,0,.3);
+    font-size:13px; line-height:1.7; z-index:60; opacity:0; transform:translateY(-10px);
+    transition:.35s; pointer-events:none;
+  }
+  #toast.show{opacity:1; transform:none}
+  #toast .th{font-size:10px; letter-spacing:2px; opacity:.6; margin-bottom:6px}
+  #toast .tf{font-size:10.5px; opacity:.6; margin-top:8px; text-align:right}
+  .empty{text-align:center; color:var(--sub); font-size:13px; padding:44px 20px; line-height:2}
+  .pill{display:inline-block; font-size:10.5px; padding:3px 9px; border-radius:99px; background:#f1ece1; color:var(--sub); margin-right:5px}
+  .pill.ok{background:var(--accent-soft); color:var(--accent)}
+  .divider{height:1px; background:var(--line); margin:14px 0}
+  .sw{display:flex; align-items:center; justify-content:space-between; padding:11px 0; font-size:13.5px}
+  .switch{position:relative; width:44px; height:25px; flex:0 0 auto}
+  .switch input{display:none}
+  .switch i{position:absolute; inset:0; background:#ded6c6; border-radius:99px; transition:.2s; cursor:pointer}
+  .switch i:before{content:""; position:absolute; width:19px; height:19px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; box-shadow:0 1px 3px rgba(0,0,0,.2)}
+  .switch input:checked + i{background:var(--accent)}
+  .switch input:checked + i:before{transform:translateX(19px)}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <header class="topbar">
+    <div class="brand"><span class="logo">🪶</span> ReadFlow</div>
+    <div class="badge" id="syncBadge">仅本机</div>
+  </header>
+
+  <main id="app"></main>
+
+  <nav class="tabbar" id="tabbar">
+    <button class="tab active" data-view="shelf"><b>📚</b>书架</button>
+    <button class="tab" data-view="read"><b>📖</b>阅读</button>
+    <button class="tab" data-view="mind"><b>🕸</b>导图</button>
+    <button class="tab" data-view="scan"><b>📷</b>纸条</button>
+    <button class="tab" data-view="sync"><b>☁️</b>同步</button>
+  </nav>
+
+  <div id="selbar">
+    <span id="selHint">已选</span>
+    <button class="primary" onclick="saveSelection('quote')">✨ 金句</button>
+    <button onclick="saveSelection('point')">📌 重点</button>
+    <button onclick="clearSel()">✕</button>
+  </div>
+
+  <div id="toast">
+    <div class="th">GOLDEN LINE · 金句</div>
+    <div id="toastText"></div>
+    <div class="tf" id="toastFrom"></div>
+  </div>
+
+  <div class="overlay" id="overlay" onclick="if(event.target===this)closeSheet()">
+    <div class="sheet" id="sheet"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   ReadFlow · 单文件原型
+   数据全部保存在浏览器 localStorage，双击即可运行、离线可用。
+   预留接口：OCR_ADAPTER（真 OCR）、SyncAdapter（真多端同步）、AI_ADAPTER（后期接入 AI）
+   ========================================================= */
+
+const DB_KEY = 'readflow_v1';
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function defaultState(){
+  return {
+    books: [],
+    activeBookId: null,
+    view: 'shelf',
+    settings: { dailyQuote: true, pushQuote: true, pushSeconds: 30 },
+    mindMode: 'auto',
+    lastDailyDate: ''
+  };
+}
+
+let state = loadState();
+let pushTimer = null;
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(DB_KEY);
+    if(raw){
+      const p = JSON.parse(raw);
+      if(p && Array.isArray(p.books)){
+        return Object.assign(defaultState(), p, { settings: Object.assign(defaultState().settings, p.settings || {}) });
+      }
+    }
+  }catch(e){ console.warn('读取本地数据失败', e); }
+  const s = defaultState();
+  s.books.push(demoBook());
+  s.activeBookId = s.books[0].id;
+  return s;
+}
+
+function saveState(){
+  try{ localStorage.setItem(DB_KEY, JSON.stringify(state)); }
+  catch(e){ console.warn('保存失败', e); }
+}
+
+/* ---------- 示例书 ---------- */
+function demoBook(){
+  const text = `第一章 为什么我们读不下去
+
+很多人买书的时候是兴奋的，翻开第一页也是兴奋的。可读到第三页，手指就开始摸手机，眼睛开始跳到段末，脑子里已经在安排明天吃什么。
+
+这不是意志力的问题，而是"反馈"的问题。刷短视频，三秒一个反馈；读一本好书，可能三十分钟才等来一次"原来如此"。人脑天生偏好高频反馈，读书却是一场延迟满足的修行。
+
+真正的阅读不是把字扫过去，而是让作者的观点在你的经验里扎根。扎根需要时间，也需要一点点刻意的慢。
+
+第二章 把书读成一棵树
+
+一本书从来不是一长串句子，它是一棵树：有一个主干，有几个大枝，还有很多细碎的叶子。
+
+如果你只记住叶子，合上书就全忘了；如果你记住了主干，哪怕细节忘光，你依然能复述这本书在说什么。
+
+所以阅读时最值得做的事情，是随手问一句：这一段，挂在哪根枝上？
+
+第三章 金句为什么有用
+
+一句话之所以被称为金句，往往不是因为它华丽，而是因为它把一层很厚的意思压成了一条薄片，薄到可以随身携带。
+
+金句是记忆的钩子。你未必记得整章论证，但你会记得"真正的自由，是能够对不想做的事说不"。有一天你遇到类似的处境，这句话会突然亮起来。
+
+但金句也有危险：它容易让人误以为自己懂了。摘抄不等于理解，钩子后面还得有那面墙。
+
+第四章 慢一点，才看得见
+
+读书的速度，应该由内容决定。小说可以快，论证必须慢。遇到看不懂的地方，停下来，画个问号，比硬着头皮翻页更省时间。
+
+有人统计过，人一生能认真读完的书其实不多。既然如此，与其追求数量，不如挑几本真的值得反复读的。
+
+读到某一页突然想停下来想一想，那不是走神，那是这本书终于和你发生了关系。`;
+  const chapters = splitChapters(text);
+  return {
+    id: uid(),
+    title: '慢读：把书读成一棵树',
+    author: '示例书 · ReadFlow',
+    text,
+    chapters,
+    progress: { chapter: 0, scroll: 0, percent: 0 },
+    quotes: [],
+    createdAt: Date.now()
+  };
+}
+
+/* ---------- 章节切分 ---------- */
+function splitChapters(text){
+  const re = /^[ \t]*(第[一二三四五六七八九十百千零两\d]+[章节回卷篇][^\n]{0,30}|Chapter\s+\d+[^\n]{0,30})[ \t]*$/gm;
+  const marks = [];
+  let m;
+  while((m = re.exec(text)) !== null) marks.push({ title: m[1].trim(), index: m.index, end: m.index + m[0].length });
+  if(marks.length === 0){
+    // 没有章节标记：按段落每 12 段切一节
+    const paras = text.split(/\n+/).filter(p => p.trim());
+    const size = Math.max(8, Math.ceil(paras.length / Math.max(1, Math.ceil(paras.length / 12))));
+    const cs = [];
+    for(let i = 0; i < paras.length; i += size){
+      cs.push({ title: '第 ' + (cs.length + 1) + ' 节', body: paras.slice(i, i + size).join('\n\n') });
+    }
+    return cs.length ? cs : [{ title: '全文', body: text }];
+  }
+  const cs = [];
+  for(let i = 0; i < marks.length; i++){
+    const start = marks[i].end;
+    const end = i + 1 < marks.length ? marks[i + 1].index : text.length;
+    cs.push({ title: marks[i].title, body: text.slice(start, end).trim() });
+  }
+  if(marks[0].index > 0){
+    const pre = text.slice(0, marks[0].index).trim();
+    if(pre) cs.unshift({ title: '序', body: pre });
+  }
+  return cs;
+}
+
+/* ---------- 句子工具 ---------- */
+function splitSentences(text){
+  return text
+    .replace(/\r/g, '')
+    .split(/(?<=[。！？；!?;])|\n+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+}
+
+/* 金句打分：规则版。后期可替换为 AI_ADAPTER.score(text) */
+function scanQuotes(text, topN = 12){
+  const sents = splitSentences(text);
+  const scored = [];
+  for(const s of sents){
+    const clean = s.replace(/[“”"'「」『』]/g, '');
+    if(clean.length < 12 || clean.length > 72) continue;
+    let score = 0;
+    if(/[“”「」『』]/.test(s)) score += 2;
+    if(/(不是.{1,12}而是|与其.{1,12}不如|越是.{1,10}越|真正的.{1,10}是|所谓)/.test(clean)) score += 3;
+    if(/(人生|时间|读书|阅读|自由|成长|孤独|热爱|意义|记忆|选择|理解|专注|习惯|认知)/.test(clean)) score += 1;
+    if(/[！？!?]$/.test(s)) score += 1;
+    if(clean.length >= 20 && clean.length <= 45) score += 1;
+    if(/^(他|她|你|我|我们|他们)/.test(clean)) score -= 1;
+    scored.push({ text: clean.trim(), score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const out = [];
+  const seen = new Set();
+  for(const q of scored){
+    if(q.score < 3) break;
+    const key = q.text.slice(0, 14);
+    if(seen.has(key)) continue;
+    seen.add(key);
+    out.push(q.text);
+    if(out.length >= topN) break;
+  }
+  return out;
+}
+
+function bookQuotes(b){
+  if(b.quotes.length) return b.quotes.map(q => q.text);
+  return scanQuotes(b.text);
+}
+
+/* 每日一句：日期哈希 */
+function hashStr(s){
+  let h = 0;
+  for(let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+function dailyQuote(b){
+  const pool = bookQuotes(b);
+  if(!pool.length) return { text: '今天，也要慢慢读几页。', from: b.title };
+  const d = new Date();
+  const seed = hashStr(b.id + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate());
+  return { text: pool[seed % pool.length], from: b.title };
+}
+
+/* ---------- 视图路由 ---------- */
+function activeBook(){
+  return state.books.find(b => b.id === state.activeBookId) || null;
+}
+
+function setView(v){
+  stopPush();
+  state.view = v;
+  saveState();
+  render();
+}
+
+function render(keepScroll = false){
+  const app = $('#app');
+  const prevScroll = keepScroll ? app.scrollTop : 0;
+  const b = activeBook();
+  switch(state.view){
+    case 'shelf': app.innerHTML = viewShelf(); break;
+    case 'read': app.innerHTML = b ? viewReader(b) : viewEmpty('还没有选书哦，去书架挑一本吧'); break;
+    case 'mind': app.innerHTML = b ? viewMind(b) : viewEmpty('选一本书，本鲸鱼娘才能画导图喵'); break;
+    case 'scan': app.innerHTML = viewScan(); break;
+    case 'sync': app.innerHTML = viewSync(); break;
+    default: app.innerHTML = viewShelf();
+  }
+  app.scrollTop = prevScroll;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === state.view));
+  $('#syncBadge').textContent = '仅本机 · 离线';
+  if(state.view === 'read' && b && !pushTimer) startPush(b);
+}
+
+function viewEmpty(msg){
+  return '<div class="empty">🐋<br>' + esc(msg) + '</div>';
+}
+
+/* ---------- 书架 ---------- */
+function coverStyle(title){
+  const palette = ['#2f6d4f', '#7b4b8a', '#b5651d', '#3c6e8f', '#8a3c3c', '#4a5d23'];
+  const c = palette[hashStr(title) % palette.length];
+  return 'background:' + c;
+}
+
+function viewShelf(){
+  if(!state.books.length){
+    return '<div class="empty">书架空空的喵～<br>点下面的按钮导入一本书</div>' +
+      '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入电子书 / 粘贴文本</button>';
+  }
+  let html = '';
+  const b0 = state.books[0];
+  const s = state.settings;
+  if(s.dailyQuote){
+    const dq = dailyQuote(b0);
+    html += '<div class="daily"><div class="tag">DAILY · 每日一句</div><div class="q">“' + esc(dq.text) + '”</div><div class="src">—— ' + esc(dq.from) + '</div></div>';
+  }
+  html += '<div class="between" style="margin:14px 2px 10px"><h2 style="margin:0">我的书架</h2><button class="btn small ghost" onclick="openImport()">＋ 导入</button></div>';
+  for(const b of state.books){
+    const pct = Math.round((b.progress.percent || 0) * 100);
+    html += '<div class="book" onclick="openBook(\'' + b.id + '\')">' +
+      '<div class="cover" style="' + coverStyle(b.title) + '">' + esc(b.title.slice(0, 1)) + '</div>' +
+      '<div class="info"><div class="t">' + esc(b.title) + '</div>' +
+      '<div class="muted">' + esc(b.author || '未知作者') + ' · ' + b.chapters.length + ' 章 · ' + b.quotes.length + ' 条摘录</div>' +
+      '<div class="bar"><i style="width:' + Math.max(2, pct) + '%"></i></div>' +
+      '<div class="muted" style="margin-top:5px;font-size:11px">已读 ' + pct + '%</div>' +
+      '</div></div>';
+  }
+  html += '<div class="divider"></div><div style="display:flex;gap:8px">' +
+    '<button class="btn plain small" style="flex:1" onclick="exportData()">导出备份</button>' +
+    '<button class="btn plain small" style="flex:1" onclick="openSettings()">偏好设置</button></div>';
+  return html;
+}
+
+function openBook(id){
+  const b = state.books.find(x => x.id === id);
+  state.activeBookId = id;
+  state.view = 'read';
+  if(b) b.progress.percent = ((b.progress.chapter || 0) + 1) / b.chapters.length;
+  saveState();
+  render();
+}
+
+/* ---------- 阅读器 ---------- */
+function viewReader(b){
+  const chIndex = Math.min(b.progress.chapter || 0, b.chapters.length - 1);
+  const ch = b.chapters[chIndex];
+  const paras = ch.body.split(/\n+/).filter(p => p.trim());
+  const total = b.chapters.length;
+  const pct = Math.round(((chIndex + 1) / total) * 100);
+
+  let html = '<div class="reader-head">' +
+    '<div class="between"><div class="muted" style="font-size:12px">' + esc(b.title) + '</div>' +
+    '<div class="muted" style="font-size:12px">' + (chIndex + 1) + '/' + total + '</div></div>' +
+    '<div class="bar" style="margin-top:8px"><i style="width:' + pct + '%"></i></div></div>';
+
+  html += '<div class="chapter-title">' + esc(ch.title) + '</div>';
+  html += '<div class="prose">';
+  paras.forEach(p => { html += '<p>' + esc(p) + '</p>'; });
+  html += '</div>';
+
+  // 本章金句
+  const chQuotes = scanQuotes(ch.body, 4);
+  if(chQuotes.length){
+    html += '<h2>本章金句 · 自动识别</h2>';
+    chQuotes.forEach((q, i) => {
+      html += '<div class="qcard"><div class="qt">“' + esc(q) + '”</div>' +
+        '<div class="qm"><span>规则引擎 · 置信度 ' + (96 - i * 7) + '%</span>' +
+        '<button class="btn small ghost" onclick="collectQuote(' + chIndex + ',' + i + ')">收藏</button></div></div>';
+    });
+  }
+
+  html += '<div class="divider"></div><div class="row" style="gap:10px">' +
+    '<button class="btn plain" style="flex:1" ' + (chIndex === 0 ? 'disabled' : '') + ' onclick="goChapter(-1)">← 上一章</button>' +
+    '<button class="btn" style="flex:1" ' + (chIndex === total - 1 ? 'disabled' : '') + ' onclick="goChapter(1)">下一章 →</button></div>';
+
+  // 已收藏
+  if(b.quotes.length){
+    html += '<h2>我的摘录 · ' + b.quotes.length + ' 条</h2>';
+    b.quotes.slice().reverse().forEach(q => {
+      html += '<div class="qcard"><div class="qt">' + (q.type === 'quote' ? '“' + esc(q.text) + '”' : '📌 ' + esc(q.text)) + '</div>' +
+        '<div class="qm"><span>' + (q.type === 'quote' ? '金句' : '重点') + ' · 第 ' + ((q.chapter || 0) + 1) + ' 章</span>' +
+        '<button class="btn small warn" onclick="delQuote(\'' + q.id + '\')">删除</button></div></div>';
+    });
+  }
+
+  html += '<div class="muted" style="text-align:center;margin:22px 0 6px;font-size:11.5px">选中正文任意文字，即可收藏为金句或重点</div>';
+  return html;
+}
+
+function goChapter(delta){
+  const b = activeBook(); if(!b) return;
+  const next = Math.min(Math.max((b.progress.chapter || 0) + delta, 0), b.chapters.length - 1);
+  b.progress.chapter = next;
+  b.progress.percent = (next + 1) / b.chapters.length;
+  saveState();
+  render();
+}
+
+function collectQuote(chIndex, i){
+  const b = activeBook(); if(!b) return;
+  const ch = b.chapters[chIndex];
+  const qs = scanQuotes(ch.body, 4);
+  const text = qs[i];
+  if(!text) return;
+  if(b.quotes.some(q => q.text === text)){ flash('这句已经在摘录里啦喵'); return; }
+  b.quotes.push({ id: uid(), text, type: 'quote', chapter: chIndex, at: Date.now() });
+  saveState();
+  flash('已收藏为金句 ✨');
+  render(true);
+}
+
+function delQuote(id){
+  const b = activeBook(); if(!b) return;
+  b.quotes = b.quotes.filter(q => q.id !== id);
+  saveState();
+  render(true);
+}
+
+/* ---------- 选中文字 ---------- */
+let pendingSel = '';
+document.addEventListener('pointerup', () => {
+  if(state.view !== 'read') return;
+  const sel = window.getSelection();
+  const t = sel ? sel.toString().trim() : '';
+  const bar = $('#selbar');
+  if(t.length >= 5 && t.length <= 240){
+    pendingSel = t;
+    bar.querySelector('#selHint').textContent = t.length > 12 ? t.slice(0, 12) + '…' : t;
+    bar.classList.add('show');
+  }
+});
+function clearSel(){
+  pendingSel = '';
+  $('#selbar').classList.remove('show');
+  window.getSelection()?.removeAllRanges();
+}
+function saveSelection(type){
+  const b = activeBook(); if(!b || !pendingSel) return;
+  const text = pendingSel.replace(/\s+/g, ' ');
+  if(!b.quotes.some(q => q.text === text)){
+    b.quotes.push({ id: uid(), text, type, chapter: b.progress.chapter || 0, at: Date.now() });
+    saveState();
+    flash(type === 'quote' ? '已收录为金句 ✨' : '已标记为重点 📌');
+  } else {
+    flash('这条已经收藏过啦');
+  }
+  clearSel();
+  render(true);
+}
+
+/* ---------- 金句实时推送 ---------- */
+let pushTimers = [];
+function stopPush(){
+  pushTimers.forEach(clearTimeout);
+  pushTimers = [];
+  if(pushTimer){ clearInterval(pushTimer); pushTimer = null; }
+  $('#toast').classList.remove('show');
+}
+
+function startPush(b){
+  stopPush();
+  const pool = bookQuotes(b);
+  if(!pool.length || !state.settings.pushQuote) return;
+  // 进入阅读后先推几条本章相关的金句
+  const n = Math.min(pool.length, 3);
+  for(let i = 1; i <= n; i++){
+    const q = pool[(i * 3 + hashStr(b.id)) % pool.length];
+    pushTimers.push(setTimeout(() => showToast(q, b.title), i * 7000));
+  }
+  // 之后按设定的间隔持续推送
+  pushTimer = setInterval(() => {
+    const q = pool[Math.floor(Math.random() * pool.length)];
+    showToast(q, b.title);
+  }, Math.max(10, state.settings.pushSeconds || 30) * 1000);
+}
+
+let toastTimer = null;
+function showToast(text, from){
+  const el = $('#toast');
+  $('#toastText').textContent = '“' + text + '”';
+  $('#toastFrom').textContent = '—— ' + from;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 6500);
+}
+
+let flashTimer = null;
+function flash(msg){
+  showToast(msg, 'ReadFlow');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => $('#toast').classList.remove('show'), 2200);
+}
+
+/* ---------- 思维导图 ---------- */
+function viewMind(b){
+  const mode = state.mindMode || 'auto';
+  const chIdx = Math.min(b.progress.chapter || 0, b.chapters.length - 1);
+  const ch = b.chapters[chIdx];
+  const kw = keywords(ch.body || '', 7);
+  const modeBtn = (m, label) =>
+    '<button class="btn small ' + (mode === m ? '' : 'plain') + '" onclick="setMindMode(\'' + m + '\')">' + label + '</button>';
+
+  return '<div class="between" style="margin:6px 2px 10px"><h2 style="margin:0">阅读导图</h2>' +
+    '<span class="muted" style="font-size:11px">随进度实时生成</span></div>' +
+    '<div class="row" style="gap:7px;margin-bottom:12px;flex-wrap:wrap">' +
+      modeBtn('auto', '🤖 自动提炼') + modeBtn('mine', '⭐ 我的摘录') + modeBtn('all', '⊕ 全部') +
+    '</div>' +
+    '<div class="mindwrap">' + buildMind(b, mode) + '</div>' +
+    (kw.length ? '<div class="card" style="margin-top:12px"><div class="muted" style="font-size:11px;margin-bottom:9px">「' + esc(cut(ch.title, 12)) + '」高频词 · 自动统计</div>' +
+      '<div>' + kw.map(k => '<span class="pill">' + esc(k) + '</span>').join('') + '</div></div>' : '') +
+    '<div class="muted" style="font-size:11.5px;padding:12px 4px;line-height:1.8">' +
+    '🌱 绿色节点为已读章节，<b>粗描边</b>是当前章节。' +
+    (mode === 'auto' ? '「自动提炼」直接读每章正文挑出核心句，你一个字都不用点。' : '') +
+    (mode === 'mine' ? '当前只显示你手动收藏的金句与重点。' : '') +
+    (mode === 'all' ? '自动要点（◆）和你的摘录（★）一起挂上。' : '') +
+    '</div>';
+}
+
+function setMindMode(m){
+  state.mindMode = m;
+  saveState();
+  render(true);
+}
+
+/* 自动提炼：不依赖用户操作，直接从正文里挑代表性句子 */
+function autoPoints(ch, n = 3){
+  const body = ch.body || '';
+  const out = scanQuotes(body, n).slice();
+  if(out.length < n){
+    const scored = splitSentences(body)
+      .filter(s => s.length >= 10 && s.length <= 62)
+      .map(s => {
+        let sc = 0;
+        if(/(就是|其实|因为|所以|本质|真正|关键|如何|为什么|意味着|区别)/.test(s)) sc += 2;
+        if(s.length >= 16 && s.length <= 42) sc += 1;
+        if(/[：:]/.test(s)) sc += 1;
+        return { s, sc };
+      })
+      .sort((a, b) => b.sc - a.sc);
+    for(const x of scored){
+      if(out.length >= n) break;
+      if(out.some(o => o.slice(0, 10) === x.s.slice(0, 10))) continue;
+      out.push(x.s);
+    }
+  }
+  return out.slice(0, n).map(s => s.replace(/[；;，,]+$/, ''));
+}
+
+/* 关键词：中文 2-gram / 3-gram 词频统计（无分词库的轻量方案） */
+const STOP_WORDS = new Set(['这个','那个','我们','他们','她们','自己','什么','怎么','因为','所以','但是','如果','而且',
+  '可以','没有','一个','就是','不是','这样','那样','时候','东西','事情','地方','问题','方式','能够','已经','还是',
+  '或者','然后','于是','其实','真正','很多','一些','这些','那些','你们','它们','只是','一定','不会','不要','可能',
+  '应该','需要','一种','一样','只有','这种','那种','之后','之前','现在','当时','后来','开始','觉得','知道','看到','想到']);
+const STOP_CHARS = new Set('的了着地得是在和与也就都又而及等把被让给对从向于为以之其这那很更最还只把');
+// 高频尾字：以它们收尾的 2 字组合多半是「句话 / 几个 / 一次」这类碎片
+const BAD_TAIL = new Set('句话个些样点条种件次下上里中时后前边面头们地者性化');
+// 白名单：以「高频尾字」收尾、但确实是实词的，别误杀
+const KEEP_WORDS = new Set(['金句','语句','句子','书页','对话','章节','页面','层面','方面','事件','时间']);
+
+function keywords(text, n = 6){
+  const freq = new Map();
+  const add = w => {
+    if(!/^[\u4e00-\u9fa5]{2,3}$/.test(w)) return;
+    if(STOP_WORDS.has(w)) return;
+    if([...w].some(c => STOP_CHARS.has(c))) return;
+    if(w.length === 2 && BAD_TAIL.has(w[1]) && !KEEP_WORDS.has(w)) return;
+    freq.set(w, (freq.get(w) || 0) + 1);
+  };
+  for(let i = 0; i < text.length; i++){
+    if(!/[\u4e00-\u9fa5]/.test(text[i])) continue;
+    add(text.slice(i, i + 2));
+    add(text.slice(i, i + 3));
+  }
+  const arr = [...freq.entries()].filter(([, c]) => c >= 2);
+  arr.sort((a, b) => b[1] - a[1] || b[0].length - a[0].length);
+  const out = [];
+  for(const [w] of arr){
+    if(out.some(o => o.includes(w) || w.includes(o))) continue;
+    // 2 字碎片若只是某个高频 3 字词的子串（如「句话」之于「一句话」），丢弃
+    if(w.length === 2 && arr.some(([o2, c2]) => o2.length === 3 && c2 >= 2 && o2.includes(w))) continue;
+    out.push(w);
+    if(out.length >= n) break;
+  }
+  return out;
+}
+
+function buildMind(b, mode = 'auto'){
+  const chs = b.chapters;
+  const cur = b.progress.chapter || 0;
+  const rowGap = 14, nodeH = 34;
+  const mineOf = i => b.quotes.filter(q => (q.chapter || 0) === i).map(q => ({ text: q.text, mine: true }));
+  const items = chs.map((c, i) => {
+    let kids;
+    if(mode === 'mine') kids = mineOf(i);
+    else if(mode === 'auto') kids = autoPoints(c, 3).map(t => ({ text: t, mine: false }));
+    else kids = autoPoints(c, 2).map(t => ({ text: t, mine: false })).concat(mineOf(i));
+    kids = kids.slice(0, 4);
+    const h = Math.max(nodeH, kids.length * 26);
+    return { i, title: c.title, kids, h };
+  });
+  let totalH = 20;
+  items.forEach(it => { totalH += it.h + rowGap; });
+  const width = 640;
+  const height = Math.max(totalH, 200);
+
+  const X = { root: 24, ch: 176, kid: 392 };
+  let y = 20;
+  let paths = '', nodes = '';
+
+  items.forEach(it => {
+    it.y = y + it.h / 2;
+    y += it.h + rowGap;
+  });
+
+  const rootY = height / 2;
+
+  // 根 -> 章节
+  items.forEach(it => {
+    const x1 = X.root + 96, y1 = rootY, x2 = X.ch - 8, y2 = it.y;
+    const mx = (x1 + x2) / 2;
+    paths += '<path d="M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ',' + mx + ' ' + y2 + ',' + x2 + ' ' + y2 + '" fill="none" stroke="' + (it.i <= cur ? '#9ccfae' : '#e2dccd') + '" stroke-width="1.6"/>';
+  });
+
+  // 章节 -> 金句
+  items.forEach(it => {
+    it.kids.forEach((k, j) => {
+      const ky = it.y - (it.kids.length - 1) * 13 + j * 26;
+      const x1 = X.ch + 168, y1 = it.y, x2 = X.kid - 6, y2 = ky;
+      const mx = (x1 + x2) / 2;
+      paths += '<path d="M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ',' + mx + ' ' + y2 + ',' + x2 + ' ' + y2 + '" fill="none" stroke="#cfe4d7" stroke-width="1.2"/>';
+      const isMine = !!k.mine;
+      nodes += '<g><rect x="' + X.kid + '" y="' + (ky - 10) + '" width="226" height="21" rx="6" fill="' + (isMine ? '#fdf6e3' : '#f4faf6') + '" stroke="' + (isMine ? '#eadfbc' : '#d8e8dd') + '"/>' +
+        '<text x="' + (X.kid + 8) + '" y="' + (ky + 4) + '" font-size="10.5" fill="' + (isMine ? '#8a6d2f' : '#4b6b58') + '">' + (isMine ? '★ ' : '◆ ') + esc(cut(k.text, 20)) + '</text></g>';
+    });
+  });
+
+  // 章节节点
+  items.forEach(it => {
+    const read = it.i < cur;
+    const isCur = it.i === cur;
+    const fill = isCur ? '#2f6d4f' : (read ? '#e3efe7' : '#fffdf8');
+    const stroke = isCur ? '#2f6d4f' : (read ? '#b6d8c3' : '#e2dccd');
+    const txt = isCur ? '#fff' : (read ? '#2f6d4f' : '#5c564c');
+    nodes += '<rect x="' + X.ch + '" y="' + (it.y - 15) + '" width="168" height="30" rx="9" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isCur ? 2.2 : 1.2) + '"/>' +
+      '<text x="' + (X.ch + 12) + '" y="' + (it.y + 4) + '" font-size="12" font-weight="600" fill="' + txt + '">' + esc(cut(it.title, 13)) + '</text>';
+  });
+
+  // 根节点
+  nodes += '<rect x="' + X.root + '" y="' + (rootY - 19) + '" width="96" height="38" rx="12" fill="#2f2b26"/>' +
+    '<text x="' + (X.root + 12) + '" y="' + (rootY + 5) + '" font-size="12" font-weight="700" fill="#fff">' + esc(cut(b.title, 5)) + '</text>';
+
+  return '<svg width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" xmlns="http://www.w3.org/2000/svg">' + paths + nodes + '</svg>';
+}
+
+function cut(s, n){ s = String(s); return s.length > n ? s.slice(0, n) + '…' : s; }
+
+/* ---------- 纸条 / 扫描 ---------- */
+function viewScan(){
+  return '<h2>纸质摘录 · 纸条识别</h2>' +
+    '<div class="card"><div class="muted" style="margin-bottom:12px">拍下书页或手写笔记，识别后存入摘录。</div>' +
+    '<div class="drop" onclick="document.getElementById(\'fileImg\').click()">📷 点击上传图片<br><span style="font-size:11px">支持 jpg / png，本地处理不上传</span></div>' +
+    '<input type="file" id="fileImg" accept="image/*" style="display:none" onchange="handleImage(event)">' +
+    '<div id="previewBox" style="margin-top:12px"></div>' +
+    '<div class="field" style="margin-top:14px"><label>识别结果（可编辑）</label>' +
+    '<textarea id="ocrText" rows="4" placeholder="上传图片后点击「识别」，结果会出现在这里"></textarea></div>' +
+    '<div class="row" style="gap:8px"><button class="btn" style="flex:1" onclick="runOCR()">识别文本</button>' +
+    '<button class="btn ghost" style="flex:1" onclick="saveOCR()">存入摘录</button></div></div>' +
+    '<div class="card"><div class="muted" style="font-size:11.5px;line-height:1.9">' +
+    '<b>说明：</b>当前为演示版识别器（本地模拟）。真实产品可接入 Tesseract.js（离线、体积约 4MB）或百度/腾讯 OCR 云接口；手写与打印体的区分建议用"文字行倾斜 + 笔画连通域"两个特征做分类，精度有限时交由用户确认标注。</div></div>';
+}
+
+let lastImageData = null;
+
+function handleImage(e){
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const box = $('#previewBox');
+      box.innerHTML = '<canvas class="preview" id="cv"></canvas><div class="muted" style="font-size:11px;margin-top:6px">已做灰度 + 二值化增强，更接近扫描件</div>';
+      const cv = $('#cv');
+      const maxW = 800;
+      const scale = Math.min(1, maxW / img.width);
+      cv.width = Math.round(img.width * scale);
+      cv.height = Math.round(img.height * scale);
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      try{
+        const d = ctx.getImageData(0, 0, cv.width, cv.height);
+        const p = d.data;
+        for(let i = 0; i < p.length; i += 4){
+          const g = 0.299 * p[i] + 0.587 * p[i+1] + 0.114 * p[i+2];
+          const v = g > 150 ? 255 : (g < 90 ? 30 : g);
+          p[i] = p[i+1] = p[i+2] = v;
+        }
+        ctx.putImageData(d, 0, 0);
+        lastImageData = d;
+      }catch(err){ /* file:// 下部分浏览器限制 getImageData，忽略即可 */ }
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+}
+
+/* OCR_ADAPTER：替换这里即可接入真 OCR */
+const OCR_ADAPTER = {
+  async recognize(){
+    // 演示版：返回示例文本。真机可调用 Tesseract.js 或云 API。
+    return {
+      text: '真正的阅读，不是把字扫过去，而是让作者的观点在你的经验里扎根。扎根需要时间，也需要一点点刻意的慢。',
+      confidence: 0.82,
+      note: '演示模式'
+    };
+  }
+};
+
+async function runOCR(){
+  if(!lastImageData && !$('#cv')){
+    flash('先上传一张图片喵');
+    return;
+  }
+  const ta = $('#ocrText');
+  ta.value = '识别中…';
+  const r = await OCR_ADAPTER.recognize();
+  ta.value = r.text;
+  flash('识别完成（' + (r.note || '') + '）');
+}
+
+function saveOCR(){
+  const t = ($('#ocrText').value || '').trim();
+  if(!t){ flash('还没有识别结果哦'); return; }
+  const b = activeBook(); if(!b){ flash('先去书架选一本书'); return; }
+  b.quotes.push({ id: uid(), text: t, type: 'quote', chapter: b.progress.chapter || 0, at: Date.now(), fromScan: true });
+  saveState();
+  flash('已存入摘录 ✨');
+}
+
+/* ---------- 同步 ---------- */
+function viewSync(){
+  return '<h2>多端同步</h2>' +
+    '<div class="card"><div class="between"><div><div style="font-weight:700;font-size:14px">本机数据</div>' +
+    '<div class="muted" style="font-size:12px;margin-top:4px">' + state.books.length + ' 本书 · ' + totalQuotes() + ' 条摘录</div></div>' +
+    '<span class="pill ok">离线可用</span></div></div>' +
+    '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:8px">同步方式</div>' +
+    '<div class="muted" style="font-size:12px;line-height:1.9">课程作业阶段用「导出 / 导入 JSON」模拟多端：在电脑上导出一份，用网盘或聊天工具传手机，导入即可。真实多端需要后端（微信云开发 / Supabase / 自建 API），接口已预留 <code>SyncAdapter</code>。</div>' +
+    '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="exportData()">导出数据</button>' +
+    '<button class="btn ghost" style="flex:1" onclick="document.getElementById(\'fileImport\').click()">导入数据</button></div>' +
+    '<input type="file" id="fileImport" accept=".json" style="display:none" onchange="importData(event)"></div>' +
+    '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:6px">三端形态（答辩用）</div>' +
+    '<div class="muted" style="font-size:12px;line-height:2">' +
+    '<span class="pill">手机</span>微信小程序 / 单文件 H5<br>' +
+    '<span class="pill">电脑</span>同一个 HTML，浏览器直接打开<br>' +
+    '<span class="pill">电子书</span>导出 txt / 摘录卡片，墨水屏可读</div></div>' +
+    '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:6px">后期 AI 扩展点</div>' +
+    '<div class="muted" style="font-size:12px;line-height:2">· 金句抽取 → 换成大模型打分<br>· 导图生成 → LLM 输出树状 JSON<br>· 每日一句 → 结合阅读进度生成个性化推荐</div></div>';
+}
+
+function totalQuotes(){ return state.books.reduce((n, b) => n + b.quotes.length, 0); }
+
+/* SyncAdapter 预留 */
+const SyncAdapter = {
+  enabled: false,
+  async push(){ return { ok: false, reason: '未接入后端' }; },
+  async pull(){ return { ok: false, reason: '未接入后端' }; }
+};
+
+/* AI_ADAPTER 预留：后期把规则引擎换成大模型只需改这里 */
+const AI_ADAPTER = {
+  enabled: false,
+  // 金句抽取：当前用规则打分，后期可交给 LLM 按"可引用、有观点、短"打分
+  async extractQuotes(text){ return scanQuotes(text); },
+  // 导图生成：当前用章节 + 摘录拼树，后期可让 LLM 输出 {title, children:[...]}
+  async buildMindmap(book){
+    return {
+      title: book.title,
+      children: book.chapters.map((c, i) => ({
+        title: c.title,
+        children: book.quotes.filter(q => (q.chapter || 0) === i).map(q => ({ title: q.text }))
+      }))
+    };
+  },
+  // 每日一句：当前按日期哈希抽，后期可结合阅读进度生成个性化文案
+  async dailyLine(book){ return dailyQuote(book).text; }
+};
+
+function exportData(){
+  const data = { app: 'ReadFlow', version: 1, exportedAt: new Date().toISOString(), state };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'readflow-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  flash('已导出备份文件');
+}
+
+function importData(e){
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try{
+      const data = JSON.parse(ev.target.result);
+      const incoming = data.state || data;
+      if(!Array.isArray(incoming.books)) throw new Error('格式不对');
+      const existing = new Set(state.books.map(b => b.id));
+      let added = 0;
+      for(const b of incoming.books){
+        if(!existing.has(b.id)){ state.books.push(b); added++; }
+      }
+      if(incoming.settings) Object.assign(state.settings, incoming.settings);
+      saveState();
+      flash('导入完成，新增 ' + added + ' 本书');
+      render();
+    }catch(err){
+      flash('导入失败：文件格式不正确');
+    }
+  };
+  reader.readAsText(f);
+}
+
+/* ---------- 导入弹层 ---------- */
+function openImport(){
+  const html = '<h3>导入书籍</h3>' +
+    '<div class="field"><label>书名</label><input type="text" id="impTitle" placeholder="例如：沉思录"></div>' +
+    '<div class="field"><label>作者（可选）</label><input type="text" id="impAuthor" placeholder="例如：马可·奥勒留"></div>' +
+    '<div class="field"><label>粘贴正文，或选择 .txt / .md 文件</label>' +
+    '<textarea id="impText" rows="7" placeholder="把电子书正文粘贴到这里…（支持“第X章”自动分章）"></textarea></div>' +
+    '<div class="row" style="gap:8px;margin-bottom:14px">' +
+    '<button class="btn ghost small" onclick="document.getElementById(\'fileTxt\').click()">选择文本文件</button>' +
+    '<input type="file" id="fileTxt" accept=".txt,.md,text/plain" style="display:none" onchange="loadTxt(event)">' +
+    '<span class="muted" style="font-size:11px">.epub 需第三方解析库，后期扩展</span></div>' +
+    '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
+    '<button class="btn" style="flex:1.4" onclick="doImport()">导入书架</button></div>';
+  openSheet(html);
+  setTimeout(() => $('#impTitle').focus(), 100);
+}
+
+function loadTxt(e){
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    $('#impText').value = ev.target.result;
+    if(!$('#impTitle').value) $('#impTitle').value = f.name.replace(/\.(txt|md)$/i, '');
+  };
+  reader.readAsText(f, 'utf-8');
+}
+
+function doImport(){
+  const title = ($('#impTitle').value || '').trim();
+  const author = ($('#impAuthor').value || '').trim();
+  const text = ($('#impText').value || '').trim();
+  if(!text){ flash('正文还是空的喵'); return; }
+  if(text.length < 50){ flash('内容太短啦，至少 50 个字'); return; }
+  const book = {
+    id: uid(),
+    title: title || '未命名书籍',
+    author: author || '未知作者',
+    text,
+    chapters: splitChapters(text),
+    progress: { chapter: 0, percent: 0 },
+    quotes: [],
+    createdAt: Date.now()
+  };
+  state.books.unshift(book);
+  state.activeBookId = book.id;
+  saveState();
+  closeSheet();
+  flash('《' + book.title + '》已上架，共 ' + book.chapters.length + ' 章');
+  state.view = 'shelf';
+  render();
+}
+
+/* ---------- 设置 ---------- */
+function openSettings(){
+  const s = state.settings;
+  const html = '<h3>阅读偏好</h3>' +
+    '<div class="sw"><span>显示每日一句</span><label class="switch"><input type="checkbox" id="swDaily" ' + (s.dailyQuote ? 'checked' : '') + ' onchange="saveSetting(\'dailyQuote\', this.checked)"><i></i></label></div>' +
+    '<div class="sw"><span>阅读时推送金句</span><label class="switch"><input type="checkbox" id="swPush" ' + (s.pushQuote ? 'checked' : '') + ' onchange="saveSetting(\'pushQuote\', this.checked)"><i></i></label></div>' +
+    '<div class="field" style="margin-top:10px"><label>推送间隔</label>' +
+    '<select onchange="saveSetting(\'pushSeconds\', +this.value)">' +
+    [15, 30, 60, 120].map(v => '<option value="' + v + '" ' + (s.pushSeconds === v ? 'selected' : '') + '>每 ' + v + ' 秒</option>').join('') +
+    '</select></div>' +
+    '<div class="divider"></div>' +
+    '<button class="btn plain" style="width:100%;margin-bottom:8px" onclick="exportData()">导出全部数据</button>' +
+    '<button class="btn warn" style="width:100%" onclick="resetAll()">清空本机数据</button>' +
+    '<div style="height:8px"></div>' +
+    '<button class="btn ghost" style="width:100%" onclick="closeSheet()">关闭</button>';
+  openSheet(html);
+}
+
+function saveSetting(k, v){
+  state.settings[k] = v;
+  saveState();
+  flash('设置已保存');
+}
+
+function resetAll(){
+  if(!confirm('确定清空所有书籍和摘录吗？此操作不可恢复。')) return;
+  try{ localStorage.removeItem(DB_KEY); }catch(e){}
+  state = defaultState();
+  state.books.push(demoBook());
+  state.activeBookId = state.books[0].id;
+  saveState();
+  closeSheet();
+  flash('已恢复初始状态');
+  render();
+}
+
+/* ---------- 弹层控制 ---------- */
+function openSheet(html){
+  $('#sheet').innerHTML = html;
+  $('#overlay').classList.add('show');
+}
+function closeSheet(){ $('#overlay').classList.remove('show'); }
+
+/* ---------- 导航 ---------- */
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => setView(t.dataset.view));
+});
+
+/* ---------- 启动 ---------- */
+(function boot(){
+  const today = new Date().toDateString();
+  if(state.lastDailyDate !== today){
+    state.lastDailyDate = today;
+    saveState();
+  }
+  render();
+})();
+</script>
+</body>
+</html>

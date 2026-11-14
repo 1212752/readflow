@@ -154,6 +154,7 @@
   #selbar.show{display:flex}
   #selbar button{background:rgba(255,255,255,.14); color:#fff; border:0; padding:6px 10px; border-radius:9px; font-size:12px; cursor:pointer}
   #selbar button.primary{background:var(--accent)}
+  #selHint{white-space:nowrap; max-width:120px; overflow:hidden; text-overflow:ellipsis; flex:0 0 auto}
   /* 金句推送 toast */
   #toast{
     position:absolute; right:15px; top:78px; width:270px; background:#2f2b26; color:#fff;
@@ -167,7 +168,7 @@
   #toast .tact{display:flex; gap:8px; justify-content:flex-end; margin-top:10px}
   #toast .tact button{background:rgba(255,255,255,.16); color:#fff; border:0; padding:5px 12px; border-radius:8px; font-size:11.5px; cursor:pointer}
   #snackbar{
-    position:absolute; left:50%; bottom:calc(86px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    position:absolute; left:50%; bottom:calc(104px + env(safe-area-inset-bottom)); transform:translateX(-50%);
     background:rgba(47,43,38,.94); color:#fff; font-size:12.5px; padding:9px 16px; border-radius:12px;
     opacity:0; transition:.2s; pointer-events:none; z-index:55; max-width:82%; text-align:center;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
@@ -458,7 +459,13 @@ function viewShelf(){
   const s = state.settings;
   if(s.dailyQuote){
     const dq = dailyQuote(b0);
-    const dt = dq.text.length > 42 ? dq.text.slice(0, 42) + '…' : dq.text;
+    let dt = dq.text;
+    if(dt.length > 42){
+      const seg = dt.slice(0, 42);
+      const stops = ['。', '！', '？', '；', '!', '?', ';'].map(ch => seg.lastIndexOf(ch));
+      const lastStop = Math.max(...stops);
+      dt = lastStop >= 12 ? seg.slice(0, lastStop + 1) : seg + '…';
+    }
     html += '<div class="daily"><div class="tag">DAILY · 每日一句</div><div class="q">“' + esc(dt) + '”</div><div class="src">—— ' + esc(dq.from) + '</div></div>';
   }
   html += '<div class="between" style="margin:14px 2px 10px"><h2 style="margin:0">我的书架</h2><button class="btn small ghost" onclick="openImport()">＋ 导入</button></div>';
@@ -514,8 +521,10 @@ function viewReader(b){
     html += '<h2>本章金句 · 自动识别</h2>';
     chQuotes.forEach((q, i) => {
       html += '<div class="qcard"><div class="qt">“' + esc(q) + '”</div>' +
-        '<div class="qm"><span>规则引擎 · 置信度 ' + (96 - i * 7) + '%</span>' +
-        '<button class="btn small ghost" onclick="collectQuote(' + chIndex + ',' + i + ')">收藏</button></div></div>';
+        '<div class="qm"><span>规则引擎 · 自动识别</span>' +
+        '<span style="display:flex;gap:6px">' +
+        '<button class="btn small ghost" onclick="copyCiteByIndex(' + chIndex + ',' + i + ')">复制引用</button>' +
+        '<button class="btn small ghost" onclick="collectQuote(' + chIndex + ',' + i + ')">收藏</button></span></div></div>';
     });
   }
 
@@ -529,7 +538,9 @@ function viewReader(b){
     b.quotes.slice().reverse().forEach(q => {
       html += '<div class="qcard' + (q.type === 'point' ? ' point' : '') + '"><div class="qt">' + (q.type === 'quote' ? '“' + esc(q.text) + '”' : '📌 ' + esc(q.text)) + '</div>' +
         '<div class="qm"><span>' + (q.type === 'quote' ? '金句' : '重点') + ' · 第 ' + ((q.chapter || 0) + 1) + ' 章</span>' +
-        '<button class="btn small warn" onclick="delQuote(\'' + q.id + '\')">删除</button></div></div>';
+        '<span style="display:flex;gap:6px">' +
+        '<button class="btn small ghost" onclick="copyQuoteById(\'' + q.id + '\')">复制引用</button>' +
+        '<button class="btn small warn" onclick="delQuote(\'' + q.id + '\')">删除</button></span></div></div>';
     });
   }
 
@@ -575,6 +586,71 @@ function goChapter(delta){
   render();
 }
 
+/* ---------- 行为埋点 ---------- */
+function track(type, data){
+  if(!Array.isArray(state.events)) state.events = [];
+  state.events.push(Object.assign({ t: Date.now(), type }, data || {}));
+  if(state.events.length > 800) state.events.splice(0, 200);
+  saveState();
+}
+
+function exportEvents(){
+  const ev = state.events || [];
+  const lines = ['time,type,extra'];
+  for(const e of ev){
+    const extra = Object.keys(e).filter(k => k !== 't' && k !== 'type')
+      .map(k => k + '=' + String(e[k]).replace(/,/g, ';')).join(' ');
+    lines.push(new Date(e.t).toISOString() + ',' + e.type + ',"' + extra + '"');
+  }
+  const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'readflow-events.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  flash('已导出 ' + ev.length + ' 条行为记录');
+}
+
+/* ---------- 调用层：复制引用 ---------- */
+function copyCite(text, chapter){
+  const b = activeBook(); if(!b) return;
+  const line = '> ' + text + '\n> ——《' + b.title + '》第 ' + ((chapter || 0) + 1) + ' 章';
+  const done = () => { track('copy', { len: text.length }); flash('已复制引用 📋'); };
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(line).then(done).catch(() => fallbackCopyText(line, done));
+    } else {
+      fallbackCopyText(line, done);
+    }
+  }catch(e){ fallbackCopyText(line, done); }
+}
+
+function fallbackCopyText(text, done){
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if(ok) done(); else flash('复制失败，请手动选择');
+  }catch(e){ flash('复制失败'); }
+}
+
+function copyCiteByIndex(chIndex, i){
+  const b = activeBook(); if(!b) return;
+  const q = scanQuotes(b.chapters[chIndex].body, 4)[i];
+  if(q) copyCite(q, chIndex);
+}
+
+function copyQuoteById(id){
+  const b = activeBook(); if(!b) return;
+  const q = b.quotes.find(x => x.id === id);
+  if(q) copyCite(q.text, q.chapter || 0);
+}
+
 function collectQuote(chIndex, i){
   const b = activeBook(); if(!b) return;
   const ch = b.chapters[chIndex];
@@ -584,6 +660,7 @@ function collectQuote(chIndex, i){
   if(b.quotes.some(q => q.text === text)){ flash('这句已经在摘录里啦喵'); return; }
   b.quotes.push({ id: uid(), text, type: 'quote', chapter: chIndex, at: Date.now() });
   saveState();
+  track('collect', { from: 'chapter_card', len: text.length });
   flash('已收藏为金句 ✨');
   render(true);
 }
@@ -656,6 +733,7 @@ function saveSelection(type){
   if(!b.quotes.some(q => q.text === text)){
     b.quotes.push({ id: uid(), text, type, chapter: b.progress.chapter || 0, at: Date.now() });
     saveState();
+    track('collect', { from: pendingKind || 'selection', type, len: text.length });
     flash(type === 'quote' ? '已收录为金句 ✨' : '已标记为重点 📌');
   } else {
     flash('这条已经收藏过啦');
@@ -686,6 +764,7 @@ function startPush(b){
 
 let toastTimer = null;
 function showToast(text, from){
+  track('recall_shown', { len: (text || '').length });
   const el = $('#toast');
   $('#toastText').textContent = '“' + text + '”';
   $('#toastFrom').textContent = '—— ' + from;
@@ -834,7 +913,7 @@ function buildMind(b, mode = 'auto'){
 
   // 根 -> 章节
   items.forEach(it => {
-    const x1 = X.root + 56, y1 = rootY, x2 = X.ch - 6, y2 = it.y;
+    const x1 = X.root + 76, y1 = rootY, x2 = X.ch - 6, y2 = it.y;
     const mx = (x1 + x2) / 2;
     paths += '<path d="M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ',' + mx + ' ' + y2 + ',' + x2 + ' ' + y2 + '" fill="none" stroke="' + (it.i <= cur ? '#9ccfae' : '#e2dccd') + '" stroke-width="1.6"/>';
   });
@@ -860,14 +939,14 @@ function buildMind(b, mode = 'auto'){
     const stroke = isCur ? '#2f6d4f' : (read ? '#b6d8c3' : '#e2dccd');
     const txt = isCur ? '#fff' : (read ? '#2f6d4f' : '#5c564c');
     nodes += '<rect x="' + X.ch + '" y="' + (it.y - 15) + '" width="116" height="30" rx="9" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isCur ? 2.2 : 1.2) + '"/>' +
-      '<text x="' + (X.ch + 8) + '" y="' + (it.y + 4) + '" font-size="11" font-weight="600" fill="' + txt + '">' + esc(cut(it.title, 7)) + '</text>';
+      '<text x="' + (X.ch + 8) + '" y="' + (it.y + 4) + '" font-size="11" font-weight="600" fill="' + txt + '">' + esc(cut(it.title, 9)) + '</text>';
   });
 
   // 根节点
-  nodes += '<rect x="' + X.root + '" y="' + (rootY - 17) + '" width="56" height="34" rx="10" fill="#2f2b26"/>' +
-    '<text x="' + (X.root + 7) + '" y="' + (rootY + 4) + '" font-size="10.5" font-weight="700" fill="#fff">' + esc(cut(b.title, 4)) + '</text>';
+  nodes += '<rect x="' + X.root + '" y="' + (rootY - 17) + '" width="76" height="34" rx="10" fill="#2f2b26"/>' +
+    '<text x="' + (X.root + 7) + '" y="' + (rootY + 4) + '" font-size="10.5" font-weight="700" fill="#fff">' + esc(cut(b.title, 5)) + '</text>';
 
-  return '<svg width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" xmlns="http://www.w3.org/2000/svg">' + paths + nodes + '</svg>';
+  return '<svg width="100%" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="xMinYMin meet" xmlns="http://www.w3.org/2000/svg">' + paths + nodes + '</svg>';
 }
 
 function cut(s, n){ s = String(s); return s.length > n ? s.slice(0, n) + '…' : s; }
@@ -967,6 +1046,7 @@ function viewSync(){
     '<button class="btn ghost" style="flex:1" onclick="showExportText()">显示文本</button></div>' +
     '<div class="row" style="gap:8px;margin-top:8px"><button class="btn plain" style="flex:1" onclick="document.getElementById(\'fileImport\').click()">导入文件</button>' +
     '<button class="btn plain" style="flex:1" onclick="openPasteImport()">粘贴导入</button></div>' +
+    '<button class="btn plain small" style="width:100%;margin-top:8px" onclick="exportEvents()">导出行为记录 · ' + ((state.events || []).length) + ' 条</button>' +
     '<input type="file" id="fileImport" accept=".json" style="display:none" onchange="importData(event)"></div>' +
     '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:6px">三端形态（答辩用）</div>' +
     '<div class="muted" style="font-size:12px;line-height:2">' +
@@ -1204,6 +1284,10 @@ document.querySelectorAll('.tab').forEach(t => {
 (function boot(){
   // 每次启动都回到书架，避免停在上次的「同步」页
   state.view = 'shelf';
+  // 旧版本可能存着 30 秒这类不在新选项里的值，纠正一下
+  if(![60, 90, 120, 180].includes(state.settings.pushSeconds)){
+    state.settings.pushSeconds = 90;
+  }
   const today = new Date().toDateString();
   if(state.lastDailyDate !== today){
     state.lastDailyDate = today;

@@ -103,6 +103,8 @@
   .prose p{margin:0 0 14px; cursor:text; padding:2px 0; border-radius:6px; transition:.15s}
   .prose p:hover{background:#fffaf0}
   .prose mark{background:#fdf0b8; border-radius:3px; padding:0 2px}
+  .prose mark.hl{cursor:pointer; box-shadow:inset 0 -2px 0 rgba(200,150,40,.45)}
+  .prose mark.hl:hover{background:#fbe98a}
   .quote-line{border-left:3px solid var(--accent); background:var(--accent-soft); padding:10px 12px; border-radius:0 10px 10px 0; margin:12px 0; font-size:14px; line-height:1.75}
   /* 金句卡 */
   .qcard{border-left:3px solid var(--accent); padding:10px 12px; background:#fffdf8; border:1px solid var(--line); border-radius:12px; margin-bottom:9px}
@@ -480,7 +482,10 @@ function viewReader(b){
 
   html += '<div class="chapter-title">' + esc(ch.title) + '</div>';
   html += '<div class="prose">';
-  paras.forEach(p => { html += '<p>' + esc(p) + '</p>'; });
+  const chQuotesAll = b.quotes.filter(q => (q.chapter || 0) === chIndex);
+  paras.forEach(p => {
+    html += '<p>' + renderParaWithHighlights(p, chQuotesAll) + '</p>';
+  });
   html += '</div>';
 
   // 本章金句
@@ -508,8 +513,37 @@ function viewReader(b){
     });
   }
 
-  html += '<div class="muted" style="text-align:center;margin:22px 0 6px;font-size:11.5px">选中正文任意文字，即可收藏为金句或重点</div>';
+  html += '<div class="muted" style="text-align:center;margin:22px 0 6px;font-size:11.5px">点击段落收藏整段，拖选文字收藏所选；收藏后正文变黄，点黄字取消</div>';
   return html;
+}
+
+/* 把已被收藏的文本渲染成黄色高亮 */
+function renderParaWithHighlights(text, quotes){
+  const hits = [];
+  (quotes || []).forEach(q => {
+    const needle = (q.text || '').trim();
+    if(needle.length < 2) return;
+    let from = 0, idx;
+    while((idx = text.indexOf(needle, from)) !== -1){
+      hits.push({ start: idx, end: idx + needle.length, id: q.id });
+      from = idx + needle.length;
+    }
+  });
+  if(!hits.length) return esc(text);
+  hits.sort((a, b) => a.start - b.start);
+  const merged = [];
+  for(const h of hits){
+    if(merged.length && h.start < merged[merged.length - 1].end) continue;
+    merged.push(h);
+  }
+  let out = '', pos = 0;
+  for(const h of merged){
+    out += esc(text.slice(pos, h.start));
+    out += '<mark class="hl" data-qid="' + h.id + '" title="点击取消收藏">' + esc(text.slice(h.start, h.end)) + '</mark>';
+    pos = h.end;
+  }
+  out += esc(text.slice(pos));
+  return out;
 }
 
 function goChapter(delta){
@@ -541,27 +575,64 @@ function delQuote(id){
   render(true);
 }
 
-/* ---------- 选中文字 ---------- */
+/* ---------- 选中文字 / 点击段落 ---------- */
 let pendingSel = '';
+let pendingKind = '';
+
+function showSelBar(text, kind){
+  pendingSel = text;
+  pendingKind = kind;
+  const bar = $('#selbar');
+  const hint = $('#selHint');
+  if(kind === 'para'){
+    hint.textContent = '整段·' + (text.length > 8 ? text.slice(0, 8) + '…' : text);
+  } else {
+    hint.textContent = text.length > 12 ? text.slice(0, 12) + '…' : text;
+  }
+  bar.classList.add('show');
+}
+
 document.addEventListener('pointerup', () => {
   if(state.view !== 'read') return;
   const sel = window.getSelection();
   const t = sel ? sel.toString().trim() : '';
-  const bar = $('#selbar');
-  if(t.length >= 5 && t.length <= 240){
-    pendingSel = t;
-    bar.querySelector('#selHint').textContent = t.length > 12 ? t.slice(0, 12) + '…' : t;
-    bar.classList.add('show');
+  if(t.length >= 4 && t.length <= 240){
+    showSelBar(t, 'selection');
   }
 });
+
+document.addEventListener('click', (e) => {
+  if(state.view !== 'read') return;
+  const target = e.target;
+  if(!target || !target.closest) return;
+
+  // 点黄色高亮 → 取消收藏
+  const mark = target.closest('mark.hl');
+  if(mark){
+    e.preventDefault();
+    e.stopPropagation();
+    delQuote(mark.dataset.qid);
+    return;
+  }
+
+  // 点段落空白处 → 收藏整段
+  const p = target.closest('.prose p');
+  if(!p) return;
+  const sel = window.getSelection();
+  if(sel && !sel.isCollapsed) return; // 正在拖选，交给 pointerup
+  const text = p.textContent.replace(/\s+/g, ' ').trim();
+  if(text.length >= 4) showSelBar(text, 'para');
+});
+
 function clearSel(){
   pendingSel = '';
+  pendingKind = '';
   $('#selbar').classList.remove('show');
   window.getSelection()?.removeAllRanges();
 }
 function saveSelection(type){
   const b = activeBook(); if(!b || !pendingSel) return;
-  const text = pendingSel.replace(/\s+/g, ' ');
+  const text = pendingSel.replace(/\s+/g, ' ').trim();
   if(!b.quotes.some(q => q.text === text)){
     b.quotes.push({ id: uid(), text, type, chapter: b.progress.chapter || 0, at: Date.now() });
     saveState();

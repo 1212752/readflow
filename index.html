@@ -138,7 +138,7 @@
   }
   .overlay.show{display:flex}
   .sheet{
-    width:100%; background:var(--card); border-radius:22px 22px 0 0; padding:18px 18px 24px;
+    width:100%; background:var(--card); border-radius:22px 22px 0 0; padding:18px 18px 76px;
     max-height:88%; overflow-y:auto; animation:up .25s ease;
   }
   @keyframes up{from{transform:translateY(60px); opacity:.4} to{transform:none; opacity:1}}
@@ -164,6 +164,15 @@
   #toast.show{opacity:1; transform:none}
   #toast .th{font-size:10px; letter-spacing:2px; opacity:.6; margin-bottom:6px}
   #toast .tf{font-size:10.5px; opacity:.6; margin-top:8px; text-align:right}
+  #toast .tact{display:flex; gap:8px; justify-content:flex-end; margin-top:10px}
+  #toast .tact button{background:rgba(255,255,255,.16); color:#fff; border:0; padding:5px 12px; border-radius:8px; font-size:11.5px; cursor:pointer}
+  #snackbar{
+    position:absolute; left:50%; bottom:calc(86px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    background:rgba(47,43,38,.94); color:#fff; font-size:12.5px; padding:9px 16px; border-radius:12px;
+    opacity:0; transition:.2s; pointer-events:none; z-index:55; max-width:82%; text-align:center;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  #snackbar.show{opacity:1}
   .empty{text-align:center; color:var(--sub); font-size:13px; padding:44px 20px; line-height:2}
   .pill{display:inline-block; font-size:10.5px; padding:3px 9px; border-radius:99px; background:#f1ece1; color:var(--sub); margin-right:5px}
   .pill.ok{background:var(--accent-soft); color:var(--accent)}
@@ -205,7 +214,10 @@
     <div class="th">GOLDEN LINE · 金句</div>
     <div id="toastText"></div>
     <div class="tf" id="toastFrom"></div>
+    <div class="tact"><button onclick="hideToast()">关闭</button></div>
   </div>
+
+  <div id="snackbar"></div>
 
   <div class="overlay" id="overlay" onclick="if(event.target===this)closeSheet()">
     <div class="sheet" id="sheet"></div>
@@ -229,7 +241,7 @@ function defaultState(){
     books: [],
     activeBookId: null,
     view: 'shelf',
-    settings: { dailyQuote: true, pushQuote: true, pushSeconds: 30 },
+    settings: { dailyQuote: true, pushQuote: true, pushSeconds: 90 },
     mindMode: 'auto',
     lastDailyDate: ''
   };
@@ -351,9 +363,11 @@ function scanQuotes(text, topN = 12){
     const clean = s.replace(/[“”"'「」『』]/g, '');
     if(clean.length < 12 || clean.length > 72) continue;
     let score = 0;
-    if(/[“”「」『』]/.test(s)) score += 2;
-    if(/(不是.{1,12}而是|与其.{1,12}不如|越是.{1,10}越|真正的.{1,10}是|所谓)/.test(clean)) score += 3;
-    if(/(人生|时间|读书|阅读|自由|成长|孤独|热爱|意义|记忆|选择|理解|专注|习惯|认知)/.test(clean)) score += 1;
+    if(/[“”「」『』"']/.test(s)) score += 2;
+    if(/(不是.{1,14}(而是|是)|与其.{1,12}不如|越是.{1,10}越|真正的.{1,10}是|所谓|不.{1,10}而.{1,10}是|不在于.{1,12}而在于|要.{1,14}不要|不要把.{1,10}当作)/.test(clean)) score += 3;
+    if(/[：:].*、.*、/.test(clean)) score += 2;   // 冒号 + 排比
+    if(/(但|却|而|只是|然而)/.test(clean) && clean.length >= 15) score += 1;
+    if(/(人生|时间|读书|阅读|自由|成长|孤独|热爱|意义|记忆|选择|理解|专注|习惯|认知|笔记|复利|思考|条件|命运)/.test(clean)) score += 1;
     if(/[！？!?]$/.test(s)) score += 1;
     if(clean.length >= 20 && clean.length <= 45) score += 1;
     if(/^(他|她|你|我|我们|他们)/.test(clean)) score -= 1;
@@ -444,7 +458,8 @@ function viewShelf(){
   const s = state.settings;
   if(s.dailyQuote){
     const dq = dailyQuote(b0);
-    html += '<div class="daily"><div class="tag">DAILY · 每日一句</div><div class="q">“' + esc(dq.text) + '”</div><div class="src">—— ' + esc(dq.from) + '</div></div>';
+    const dt = dq.text.length > 42 ? dq.text.slice(0, 42) + '…' : dq.text;
+    html += '<div class="daily"><div class="tag">DAILY · 每日一句</div><div class="q">“' + esc(dt) + '”</div><div class="src">—— ' + esc(dq.from) + '</div></div>';
   }
   html += '<div class="between" style="margin:14px 2px 10px"><h2 style="margin:0">我的书架</h2><button class="btn small ghost" onclick="openImport()">＋ 导入</button></div>';
   for(const b of state.books){
@@ -662,17 +677,11 @@ function startPush(b){
   stopPush();
   const pool = bookQuotes(b);
   if(!pool.length || !state.settings.pushQuote) return;
-  // 进入阅读后先推几条本章相关的金句
-  const n = Math.min(pool.length, 3);
-  for(let i = 1; i <= n; i++){
-    const q = pool[(i * 3 + hashStr(b.id)) % pool.length];
-    pushTimers.push(setTimeout(() => showToast(q, b.title), i * 7000));
-  }
-  // 之后按设定的间隔持续推送
+  // 首次进入不再连推，先安静一个间隔；之后按设定间隔推送
   pushTimer = setInterval(() => {
     const q = pool[Math.floor(Math.random() * pool.length)];
     showToast(q, b.title);
-  }, Math.max(10, state.settings.pushSeconds || 30) * 1000);
+  }, Math.max(45, state.settings.pushSeconds || 90) * 1000);
 }
 
 let toastTimer = null;
@@ -687,9 +696,17 @@ function showToast(text, from){
 
 let flashTimer = null;
 function flash(msg){
-  showToast(msg, 'ReadFlow');
+  const el = $('#snackbar');
+  if(!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => $('#toast').classList.remove('show'), 2200);
+  flashTimer = setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+function hideToast(){
+  clearTimeout(toastTimer);
+  $('#toast').classList.remove('show');
 }
 
 /* ---------- 思维导图 ---------- */
@@ -801,10 +818,10 @@ function buildMind(b, mode = 'auto'){
   });
   let totalH = 20;
   items.forEach(it => { totalH += it.h + rowGap; });
-  const width = 640;
+  const width = 390;
   const height = Math.max(totalH, 200);
 
-  const X = { root: 24, ch: 176, kid: 392 };
+  const X = { root: 8, ch: 80, kid: 218 };
   let y = 20;
   let paths = '', nodes = '';
 
@@ -817,7 +834,7 @@ function buildMind(b, mode = 'auto'){
 
   // 根 -> 章节
   items.forEach(it => {
-    const x1 = X.root + 96, y1 = rootY, x2 = X.ch - 8, y2 = it.y;
+    const x1 = X.root + 56, y1 = rootY, x2 = X.ch - 6, y2 = it.y;
     const mx = (x1 + x2) / 2;
     paths += '<path d="M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ',' + mx + ' ' + y2 + ',' + x2 + ' ' + y2 + '" fill="none" stroke="' + (it.i <= cur ? '#9ccfae' : '#e2dccd') + '" stroke-width="1.6"/>';
   });
@@ -826,12 +843,12 @@ function buildMind(b, mode = 'auto'){
   items.forEach(it => {
     it.kids.forEach((k, j) => {
       const ky = it.y - (it.kids.length - 1) * 13 + j * 26;
-      const x1 = X.ch + 168, y1 = it.y, x2 = X.kid - 6, y2 = ky;
+      const x1 = X.ch + 116, y1 = it.y, x2 = X.kid - 6, y2 = ky;
       const mx = (x1 + x2) / 2;
       paths += '<path d="M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ',' + mx + ' ' + y2 + ',' + x2 + ' ' + y2 + '" fill="none" stroke="#cfe4d7" stroke-width="1.2"/>';
       const isMine = !!k.mine;
-      nodes += '<g><rect x="' + X.kid + '" y="' + (ky - 10) + '" width="226" height="21" rx="6" fill="' + (isMine ? '#fdf6e3' : '#f4faf6') + '" stroke="' + (isMine ? '#eadfbc' : '#d8e8dd') + '"/>' +
-        '<text x="' + (X.kid + 8) + '" y="' + (ky + 4) + '" font-size="10.5" fill="' + (isMine ? '#8a6d2f' : '#4b6b58') + '">' + (isMine ? '★ ' : '◆ ') + esc(cut(k.text, 20)) + '</text></g>';
+      nodes += '<g><rect x="' + X.kid + '" y="' + (ky - 10) + '" width="160" height="21" rx="6" fill="' + (isMine ? '#fdf6e3' : '#f4faf6') + '" stroke="' + (isMine ? '#eadfbc' : '#d8e8dd') + '"/>' +
+        '<text x="' + (X.kid + 7) + '" y="' + (ky + 4) + '" font-size="10" fill="' + (isMine ? '#8a6d2f' : '#4b6b58') + '">' + (isMine ? '★ ' : '◆ ') + esc(cut(k.text, 12)) + '</text></g>';
     });
   });
 
@@ -842,13 +859,13 @@ function buildMind(b, mode = 'auto'){
     const fill = isCur ? '#2f6d4f' : (read ? '#e3efe7' : '#fffdf8');
     const stroke = isCur ? '#2f6d4f' : (read ? '#b6d8c3' : '#e2dccd');
     const txt = isCur ? '#fff' : (read ? '#2f6d4f' : '#5c564c');
-    nodes += '<rect x="' + X.ch + '" y="' + (it.y - 15) + '" width="168" height="30" rx="9" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isCur ? 2.2 : 1.2) + '"/>' +
-      '<text x="' + (X.ch + 12) + '" y="' + (it.y + 4) + '" font-size="12" font-weight="600" fill="' + txt + '">' + esc(cut(it.title, 13)) + '</text>';
+    nodes += '<rect x="' + X.ch + '" y="' + (it.y - 15) + '" width="116" height="30" rx="9" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isCur ? 2.2 : 1.2) + '"/>' +
+      '<text x="' + (X.ch + 8) + '" y="' + (it.y + 4) + '" font-size="11" font-weight="600" fill="' + txt + '">' + esc(cut(it.title, 7)) + '</text>';
   });
 
   // 根节点
-  nodes += '<rect x="' + X.root + '" y="' + (rootY - 19) + '" width="96" height="38" rx="12" fill="#2f2b26"/>' +
-    '<text x="' + (X.root + 12) + '" y="' + (rootY + 5) + '" font-size="12" font-weight="700" fill="#fff">' + esc(cut(b.title, 5)) + '</text>';
+  nodes += '<rect x="' + X.root + '" y="' + (rootY - 17) + '" width="56" height="34" rx="10" fill="#2f2b26"/>' +
+    '<text x="' + (X.root + 7) + '" y="' + (rootY + 4) + '" font-size="10.5" font-weight="700" fill="#fff">' + esc(cut(b.title, 4)) + '</text>';
 
   return '<svg width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" xmlns="http://www.w3.org/2000/svg">' + paths + nodes + '</svg>';
 }
@@ -862,7 +879,7 @@ function viewScan(){
     '<div class="drop" onclick="document.getElementById(\'fileImg\').click()">📷 点击上传图片<br><span style="font-size:11px">支持 jpg / png，本地处理不上传</span></div>' +
     '<input type="file" id="fileImg" accept="image/*" style="display:none" onchange="handleImage(event)">' +
     '<div id="previewBox" style="margin-top:12px"></div>' +
-    '<div class="field" style="margin-top:14px"><label>识别结果（可编辑）</label>' +
+    '<div class="field" style="margin-top:14px"><label>识别结果（可编辑） <span class="pill" style="background:#fbe9d6;color:#b5651d">演示数据</span></label>' +
     '<textarea id="ocrText" rows="4" placeholder="上传图片后点击「识别」，结果会出现在这里"></textarea></div>' +
     '<div class="row" style="gap:8px"><button class="btn" style="flex:1" onclick="runOCR()">识别文本</button>' +
     '<button class="btn ghost" style="flex:1" onclick="saveOCR()">存入摘录</button></div></div>' +
@@ -1143,7 +1160,7 @@ function openSettings(){
     '<div class="sw"><span>阅读时推送金句</span><label class="switch"><input type="checkbox" id="swPush" ' + (s.pushQuote ? 'checked' : '') + ' onchange="saveSetting(\'pushQuote\', this.checked)"><i></i></label></div>' +
     '<div class="field" style="margin-top:10px"><label>推送间隔</label>' +
     '<select onchange="saveSetting(\'pushSeconds\', +this.value)">' +
-    [15, 30, 60, 120].map(v => '<option value="' + v + '" ' + (s.pushSeconds === v ? 'selected' : '') + '>每 ' + v + ' 秒</option>').join('') +
+    [60, 90, 120, 180].map(v => '<option value="' + v + '" ' + (s.pushSeconds === v ? 'selected' : '') + '>每 ' + v + ' 秒</option>').join('') +
     '</select></div>' +
     '<div class="divider"></div>' +
     '<button class="btn plain" style="width:100%;margin-bottom:8px" onclick="exportData()">导出全部数据</button>' +
@@ -1185,11 +1202,13 @@ document.querySelectorAll('.tab').forEach(t => {
 
 /* ---------- 启动 ---------- */
 (function boot(){
+  // 每次启动都回到书架，避免停在上次的「同步」页
+  state.view = 'shelf';
   const today = new Date().toDateString();
   if(state.lastDailyDate !== today){
     state.lastDailyDate = today;
-    saveState();
   }
+  saveState();
   render();
 })();
 </script>

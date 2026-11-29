@@ -277,6 +277,30 @@ html[data-theme="dark"] .toast{background:var(--surface-2);color:var(--ink)}
   .topbar .actions .btn{padding:7px 10px;font-size:12px}
   .settings-grid{grid-template-columns:1fr}
 }
+/* ---------- 复习 / AI 辅导 ---------- */
+.review-due{display:inline-flex;align-items:center;gap:4px;background:var(--gold-soft);color:var(--gold);border-radius:99px;padding:2px 8px;font-size:10px;font-weight:600}
+.review-tip{display:flex;align-items:center;gap:10px;background:var(--accent-soft);border:1px solid var(--line);border-radius:12px;padding:11px 14px;margin-bottom:14px;font-size:13px}
+.review-tip .grow{flex:1;min-width:0}
+.review-tip .grow b{display:block;font-family:var(--serif);font-size:14px}
+.review-tip .grow span{color:var(--ink-2);font-size:11.5px}
+.qa-card{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px;background:var(--surface)}
+.qa-card .qa-q{font-family:var(--serif);font-size:14.5px;line-height:1.7;margin-bottom:9px}
+.qa-card .qa-meta{font-size:11px;color:var(--muted);margin-top:9px}
+.opt-list{display:flex;flex-direction:column;gap:8px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;cursor:pointer;background:var(--surface);text-align:left;transition:.15s}
+.opt:hover{border-color:var(--accent);background:var(--accent-soft)}
+.opt.right{border-color:var(--accent);background:var(--accent-soft)}
+.opt.wrong{border-color:var(--danger);background:var(--danger-soft)}
+.feedback{display:flex;gap:8px;align-items:center;margin-top:12px}
+.spinner{display:inline-block;width:13px;height:13px;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ai-note{font-size:11px;color:var(--muted);line-height:1.6}
+mark[data-act]{background:transparent;border-bottom:2px solid var(--gold);cursor:pointer}
+mark.type-quote{background:var(--gold-soft);border-bottom-color:var(--gold)}
+mark.type-point{background:#dfeaf0;border-bottom-color:#6d9cb8}
+html[data-theme="dark"] mark.type-point{background:#2b3a42}
+mark.flash{animation:markflash 2.2s ease-out}
+@keyframes markflash{0%,60%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:none}}
 </style>
 </head>
 <body>
@@ -315,6 +339,7 @@ html[data-theme="dark"] .toast{background:var(--surface-2);color:var(--ink)}
   <span class="sel-text" id="selText"></span>
   <button type="button" data-act="sel-quote">收为金句</button>
   <button type="button" data-act="sel-point">收为重点</button>
+  <button type="button" data-act="ai-explain">问 AI</button>
   <button type="button" data-act="sel-cancel">取消</button>
 </div>
 <div class="sheet-layer" id="sheetLayer"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -345,7 +370,10 @@ const P = {
   right:'<path d="M10 6l6 6-6 6"/>',
   zoomIn:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 7.5v6M7.5 10.5h6"/>',
   zoomOut:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M7.5 10.5h6"/>',
-  leaf:'<path d="M5 19C3 12 8 5 19 5c0 11-7 15-14 14z"/><path d="M5 19c3-5 7-8 12-10"/>'
+  leaf:'<path d="M5 19C3 12 8 5 19 5c0 11-7 15-14 14z"/><path d="M5 19c3-5 7-8 12-10"/>',
+  refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/>',
+  sparkle:'<path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"/><path d="M18.5 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  book:'<path d="M12 6.5C10 5 7.5 4.5 4 5v13c3.5-.5 6 0 8 1.5 2-1.5 4.5-2 8-1.5V5c-3.5-.5-6 0-8 1.5z"/>'
 };
 function icon(name,size){
   const s=size||24;
@@ -411,9 +439,10 @@ function defaultSettings(){
   return {
     theme:'auto', fontScale:1, lineHeight:1.95,
     dailyQuote:true, pushQuote:false, pushSeconds:60,
+    reviewEnabled:true, reviewOnlyMine:true,
     mindMode:'auto', mindOnlyRead:false,
     ocrEngine:'demo',
-    aiEnabled:false, aiEndpoint:'', aiModel:'', aiKey:'',
+    aiEnabled:false, aiEndpoint:'', aiModel:'', aiKey:'', aiConsent:false,
     syncEndpoint:'', syncToken:'',
     updatedAt:now()
   };
@@ -463,6 +492,10 @@ function normalizeQuote(q,bookId){
   q.at=Number(q.at)||now();
   q.confidence=q.confidence==null?null:clamp(Number(q.confidence)||0,0,1);
   q.page=q.page||'';
+  // 间隔复习：stage 0/1/2/3 对应 1/3/7/15 天；dueAt 为下次到期时间
+  q.reviewStage=clamp(Number(q.reviewStage)||0,0,3);
+  q.dueAt=Number(q.dueAt)||now();
+  q.reviewedAt=Number(q.reviewedAt)||0;
   return q;
 }
 function migrateOld(){
@@ -756,6 +789,31 @@ function currentBook(){return state.books.find(b=>b.id===state.activeBookId)||nu
 function allQuotes(){
   const out=[];state.books.forEach(b=>b.quotes.forEach(q=>out.push(q)));return out;
 }
+/* ---------- 间隔复习 ---------- */
+const REVIEW_DAYS=[1,3,7,15];
+function reviewPool(){
+  return allQuotes().filter(q=>{
+    if(q.source==='auto')return false;
+    if(state.settings.reviewOnlyMine&&q.source!=='manual')return false;
+    return true;
+  });
+}
+function dueQuotes(){
+  const t=Date.now();
+  return reviewPool().filter(q=>q.dueAt<=t).sort((a,b)=>a.dueAt-b.dueAt);
+}
+function reviewDueCount(){return state.settings.reviewEnabled?dueQuotes().length:0;}
+function scheduleReview(q,remembered){
+  q.reviewedAt=now();
+  if(remembered){
+    q.reviewStage=clamp(q.reviewStage+1,0,REVIEW_DAYS.length-1);
+  }else{
+    q.reviewStage=0;
+  }
+  const days=REVIEW_DAYS[q.reviewStage];
+  q.dueAt=Date.now()+days*24*3600*1000;
+  q.updatedAt=now();
+}
 function findQuote(id){
   for(const b of state.books){const q=b.quotes.find(x=>x.id===id);if(q)return q;}
   return null;
@@ -871,9 +929,15 @@ function renderInspector(){
   const auto=b.quotes.filter(q=>q.source==='auto'&&q.chapter===ci).slice(0,3);
   let h='<h3>本章摘录</h3>';
   h+=mine.length?mine.map(q=>'<div class="ins-quote" data-act="quote-open" data-id="'+esc(q.id)+'">'+esc(q.text.slice(0,72))+(q.text.length>72?'…':'')+'<div class="m">'+esc(q.type==='quote'?'金句':'重点')+' · 点击查看</div></div>').join(''):'<div class="muted">本章还没有手动摘录。选中一句话试试。</div>';
-  h+='<h3 style="margin-top:24px">自动提炼</h3>';
-  h+=auto.length?auto.map(q=>'<div class="ins-quote" data-act="quote-open" data-id="'+esc(q.id)+'">'+esc(q.text.slice(0,72))+'…<div class="m">规则抽取 · 可收藏</div></div>').join(''):'<div class="muted">这一节没有抽出候选句。</div>';
+  h+='<h3 style="margin-top:24px">词频候选</h3>';
+  h+=auto.length?auto.map(q=>'<div class="ins-quote" data-act="quote-open" data-id="'+esc(q.id)+'">'+esc(q.text.slice(0,72))+'…<div class="m">词频统计 · 可收藏</div></div>').join(''):'<div class="muted">这一节没有抽出候选句。</div>';
   h+='<div class="hint" style="margin-top:22px">所有摘录都能在「摘录库」里搜索、加标签和回到原文。</div>';
+  h+='<h3 style="margin-top:24px;display:flex;align-items:center;gap:6px">'+icon('sparkle',15)+'本章辅导</h3>';
+  h+='<div class="muted" style="font-size:11.5px;margin-bottom:10px">'+(AIAdapter.configured()?'已连接模型，题目与追问由 AI 生成':'当前为离线规则版；可在设置里接入模型')+'</div>';
+  h+='<div style="display:flex;flex-direction:column;gap:8px">'+
+    '<button class="btn ghost sm" data-act="ai-inquire">'+icon('sparkle',14)+'苏格拉底式追问</button>'+
+    '<button class="btn ghost sm" data-act="ai-quiz">'+icon('quotes',14)+'3 题理解小测</button>'+
+    '</div>';
   $('#inspector').innerHTML=h;
 }
 
@@ -897,13 +961,16 @@ function renderQuotes(){
     '<select class="text" id="quoteTag" style="width:auto;min-width:120px"><option value="all">全部标签</option>'+
       allTags().map(t=>'<option '+(f.tag===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select>'+
     '</div>';
+  const due=reviewDueCount();
+  html+='<div class="review-tip">'+icon('refresh',18)+'<div class="grow"><b>'+(due>0?'有 '+due+' 条摘录到了复习时间':'按 1 / 3 / 7 / 15 天帮你回顾')+'</b><span>'+(due>0?'趁记得清楚，花一分钟自测一下':'标记「记住了」后会按间隔再次出现')+'</span></div>'+
+    '<button class="btn sm" data-act="review-start" '+(due>0?'':'disabled')+'>开始复习</button></div>';
   html+='<div class="muted" style="margin-bottom:12px">共 '+list.length+' 条 · 点击卡片查看原文位置、写笔记和加标签</div>';
   html+=list.length?'<div class="qgrid">'+list.map(q=>{
     const b=bookOfQuote(q)||{title:'未知'};
     const src=q.source==='scan'?'纸条':(q.source==='auto'?'自动提炼':'手动');
     return '<div class="qcard '+q.type+' '+q.source+'" data-act="quote-open" data-id="'+esc(q.id)+'">'+
       '<div class="qtext">'+esc(q.text)+'</div>'+
-      '<div class="qmeta"><span>'+esc(b.title.slice(0,14))+' · 第 '+(q.chapter+1)+' 节</span><span class="chip '+(q.source==='auto'?'':'gold')+'">'+src+'</span></div></div>';
+      '<div class="qmeta"><span>'+esc(b.title.slice(0,14))+' · 第 '+(q.chapter+1)+' 节'+(q.source!=='auto'&&q.dueAt<=Date.now()?' <span class="review-due">待复习</span>':'')+'</span><span class="chip '+(q.source==='auto'?'':'gold')+'">'+src+'</span></div></div>';
   }).join('')+'</div>':'<div class="empty">没有符合条件的摘录。换一个筛选条件，或去阅读页选中一句话。</div>';
   $('#view-quotes').innerHTML=html;
   const s=$('#quoteSearch');
@@ -928,6 +995,45 @@ function quoteDetail(id){
       '<button class="btn ghost" data-act="quote-goto" data-id="'+esc(q.id)+'">'+icon('back',14)+'回到原文</button>'+
       '<button class="btn" data-act="quote-save" data-id="'+esc(q.id)+'">保存笔记</button>'+
     '</div>',true);
+}
+let reviewQueue=[],reviewIdx=0,reviewRevealed=false;
+function startReview(){
+  reviewQueue=dueQuotes().slice();reviewIdx=0;
+  if(!reviewQueue.length){toast('暂时没有到期的摘录');return;}
+  showReviewCard();
+}
+function showReviewCard(){
+  if(reviewIdx>=reviewQueue.length){
+    openSheet('<div class="sheet-head"><h2>复习完成</h2><button class="icon-btn" data-act="sheet-close">'+icon('close',18)+'</button></div>'+
+      '<div style="text-align:center;padding:20px 0;font-family:var(--serif);font-size:17px">这一轮 '+reviewQueue.length+' 条已经过完 👏</div>'+
+      '<div class="hint">记住的会在更远的时间再出现，没记住的明天还会来。</div>'+
+      '<div class="sheet-foot"><button class="btn" data-act="sheet-close">完成</button></div>');
+    return;
+  }
+  const q=reviewQueue[reviewIdx];
+  const b=bookOfQuote(q)||{title:'未知'};
+  const stage=['1 天后','3 天后','7 天后','15 天后'][q.reviewStage]||'1 天后';
+  const body=reviewRevealed
+    ? '<div style="font-family:var(--serif);font-size:17px;line-height:1.9;padding:6px 0 14px">'+esc(q.text)+'</div>'+
+      '<div class="muted">'+esc(b.title)+' · 第 '+(q.chapter+1)+' 节</div>'+
+      '<div class="hint" style="margin-top:16px">刚才那句，你想起来了吗？</div>'
+    : '<div style="padding:24px 0;text-align:center;font-family:var(--serif);font-size:15px;color:var(--muted);line-height:1.9">'+
+      '先别翻开答案。<br>回想一下这条摘录在说什么…</div>'+
+      '<div class="muted" style="text-align:center">'+esc(b.title.slice(0,16))+' · 第 '+(q.chapter+1)+' 节</div>';
+  openSheet(
+    '<div class="sheet-head"><h2>间隔复习 · '+(reviewIdx+1)+'/'+reviewQueue.length+'</h2><button class="icon-btn" data-act="sheet-close">'+icon('close',18)+'</button></div>'+
+    body+
+    '<div class="sheet-foot">'+
+      (reviewRevealed
+        ? '<button class="btn ghost" data-act="review-again">还没记住</button><button class="btn" data-act="review-ok">记住了</button>'
+        : '<button class="btn ghost" data-act="review-skip">跳过</button><button class="btn" data-act="review-reveal">翻看答案</button>')+
+    '</div>'+
+    '<div class="hint">当前节奏：'+stage+'后再次出现 · 可在设置里关闭自动复习</div>');
+}
+function answerReview(remembered){
+  const q=reviewQueue[reviewIdx];
+  if(q){scheduleReview(q,remembered);saveState(true);}
+  reviewRevealed=false;reviewIdx++;showReviewCard();
 }
 function backToQuote(id){
   const q=findQuote(id);if(!q)return;
@@ -977,7 +1083,7 @@ function addFromSelection(type){
 function mindPoints(b,ci){
   const mode=state.settings.mindMode;
   if(mode==='mine')return b.quotes.filter(q=>q.source!=='auto'&&q.chapter===ci).map(q=>({text:q.text,mine:true,id:q.id}));
-  const auto=b.quotes.filter(q=>q.source==='auto'&&q.chapter===ci).slice(0,2).map(q=>({text:q.text,mine:true,id:q.id}));
+  const auto=b.quotes.filter(q=>q.source==='auto'&&q.chapter===ci).slice(0,2).map(q=>({text:q.text,mine:false,id:q.id}));
   const mine=b.quotes.filter(q=>q.source!=='auto'&&q.chapter===ci).map(q=>({text:q.text,mine:true,id:q.id}));
   if(mode==='auto')return auto;
   return auto.concat(mine);
@@ -1011,16 +1117,22 @@ function renderMind(){
   s+='</svg>';
   const sel=mindSelected;
   const selQ=sel&&sel.id?findQuote(sel.id):null;
-  const selHint=sel?(selQ&&selQ.source!=='auto'?'已收藏，可写笔记和回到原文。':'规则候选句，去阅读页选中后即可收藏。'):'点击右侧分支查看完整句子。绿色描边是当前章节。';
+  const selHint=sel?(selQ&&selQ.source!=='auto'?'已收藏，可写笔记和回到原文。':'词频候选句，去阅读页选中后即可收藏。'):'点击右侧分支查看完整句子。浅绿描边是当前章节。';
   const detail=sel?'<div class="mind-detail">'+esc(sel.text)+'</div><div class="hint">'+selHint+'</div>'+
     (selQ&&selQ.source!=='auto'?'<button class="btn sm" style="margin-top:10px" data-act="quote-open" data-id="'+esc(selQ.id)+'">打开这条摘录</button>':'')
-    :'<div class="muted">点击右侧分支查看完整句子。绿色描边是当前章节。</div>';
+    :'<div class="muted">点击右侧分支查看完整句子。浅绿描边是当前章节。</div>';
+  const legend='<div class="muted" style="font-size:11px;margin:10px 0;display:flex;gap:14px;flex-wrap:wrap">'+
+    '<span><span class="chip accent" style="margin-right:4px">浅绿框</span>当前在读</span>'+
+    '<span><span class="chip" style="margin-right:4px">灰底</span>未读 / 已读</span>'+
+    '<span><span class="chip gold" style="margin-right:4px">圆点</span>我的摘录</span>'+
+    '<span><span class="chip" style="margin-right:4px">灰点</span>词频候选</span></div>';
   const html='<div class="toolbar"><div class="seg">'+
-    [['auto','自动提炼'],['mine','我的摘录'],['all','全部']].map(([v,n])=>'<button data-act="mind-mode" data-value="'+v+'" class="'+(state.settings.mindMode===v?'active':'')+'">'+n+'</button>').join('')+'</div>'+
+    [['auto','词频统计'],['mine','我的摘录'],['all','全部']].map(([v,n])=>'<button data-act="mind-mode" data-value="'+v+'" class="'+(state.settings.mindMode===v?'active':'')+'">'+n+'</button>').join('')+'</div>'+
     '<button class="btn ghost sm" data-act="mind-read">'+(onlyRead?'显示全部章节':'只看已读')+'</button>'+
     '<button class="btn ghost sm" data-act="mind-zoom" data-value="out">'+icon('zoomOut',14)+'</button>'+
     '<button class="btn ghost sm" data-act="mind-zoom" data-value="in">'+icon('zoomIn',14)+'</button></div>'+
-    '<div class="mind-wrap"><div class="mind-canvas">'+s+'</div><div class="mind-side"><h3 style="font-size:12px;letter-spacing:1.4px;color:var(--muted);margin:0">节点详情</h3>'+detail+'</div></div>';
+    legend+
+    '<div class="mind-wrap"><div class="mind-canvas">'+s+'</div><div class="mind-side"><h3 style="font-size:12px;letter-spacing:1.4px;color:var(--muted);margin:0">节点详情</h3>'+detail+'<div class="hint" style="margin-top:14px">「词频统计」按 2–4 字短语出现频次挑选候选句，是文本统计而非语义理解。</div></div></div>';
   $('#view-mind').innerHTML=html;
 }
 function exportMindSVG(){
@@ -1162,7 +1274,9 @@ function renderSettings(){
     '<div class="set-row"><div><div class="name">每日一句</div><div class="desc">每天从已有摘录里挑一句放在书架顶部</div></div><div class="control">'+segControl('daily',[[true,'开启'],[false,'关闭']],!!s.dailyQuote)+'</div></div>'+
     '<div class="set-row"><div><div class="name">阅读中回看</div><div class="desc">阅读时定时弹出一条已收藏的句子</div></div><div class="control">'+segControl('push',[[false,'关闭'],[true,'开启']],!!s.pushQuote)+'</div></div>'+
     '<div class="set-row"><div><div class="name">回看间隔</div><div class="desc">当前设置：'+s.pushSeconds+' 秒；页面切到后台会自动暂停</div></div><div class="control">'+segControl('interval',[[30,'30 秒'],[60,'60 秒'],[120,'120 秒']],s.pushSeconds)+'</div></div>'+
-    '<div class="hint">随时唤回的入口在「摘录库」：支持搜索、筛选、写笔记和回到原文。</div>'+
+    '<div class="set-row"><div><div class="name">间隔复习</div><div class="desc">按 1 / 3 / 7 / 15 天回访手动摘录，记住了就拉长间隔</div></div><div class="control">'+segControl('review',[[true,'开启'],[false,'关闭']],!!s.reviewEnabled)+'</div></div>'+
+    '<div class="set-row"><div><div class="name">复习范围</div><div class="desc">只复习手动摘录，或包含拍照录入的重点</div></div><div class="control">'+segControl('reviewscope',[[true,'仅手动'],[false,'全部']],!!s.reviewOnlyMine)+'</div></div>'+
+    '<div class="hint">随时唤回的入口在「摘录库」：支持搜索、筛选、写笔记、回到原文和到期复习。</div>'+
   '</div>'+
   '<div class="card"><h3 style="margin:0 0 8px;font-family:var(--serif);font-size:16px">数据与安全</h3>'+
     '<div class="set-row"><div><div class="name">存储位置</div><div class="desc">正文与笔记保存在这台设备的浏览器里</div></div><div class="control"><span class="chip">本机</span></div></div>'+
@@ -1179,16 +1293,17 @@ function renderSettings(){
   '</div>'+
   '<div class="card"><h3 style="margin:0 0 8px;font-family:var(--serif);font-size:16px">识别与 AI</h3>'+
     '<div class="set-row"><div><div class="name">纸质书识别引擎</div><div class="desc">本地识别需要联网加载模型；演示模式只返回固定示例</div></div><div class="control">'+segControl('ocr',[['demo','演示'],['tesseract','本地 OCR']],s.ocrEngine)+'</div></div>'+
-    '<div class="set-row"><div><div class="name">AI 辅导</div><div class="desc">当前提供本地规则版；接入模型后可追问与出题</div></div><div class="control">'+segControl('ai',[[false,'关闭'],[true,'开启']],!!s.aiEnabled)+'</div></div>'+
-    '<input type="file" id="importFile" accept="application/json,.json,.txt,.md" hidden>'+
+    '<div class="set-row"><div><div class="name">AI 辅导</div><div class="desc">开启后，阅读页可用「苏格拉底式追问」和「3 题小测」；未接模型时用离线规则版</div></div><div class="control">'+segControl('ai',[[false,'关闭'],[true,'开启']],!!s.aiEnabled)+'</div></div>'+
+    '<div class="set-row"><div><div class="name">发送数据许可</div><div class="desc">'+(s.aiConsent?'已允许：章节内容会发给下方接口':'未允许：绝不向外部发送任何正文')+'</div></div><div class="control">'+segControl('ai-consent',[[false,'不允许'],[true,'允许']],!!s.aiConsent)+'</div></div>'+
+    '<input type="file" id="importFile" accept="application/json,.json,.txt,.md,.epub" hidden>'+
     '<div class="field" style="margin-top:14px"><label>模型接口（可选）</label><input type="text" class="text" id="aiEndpoint" placeholder="https://…/chat/completions" value="'+esc(s.aiEndpoint)+'"></div>'+
     '<div class="field"><label>模型名称</label><input type="text" class="text" id="aiModel" placeholder="例如 gpt-4o-mini" value="'+esc(s.aiModel)+'"></div>'+
     '<div class="field"><label>密钥（只保存在本机）</label><input type="password" class="text" id="aiKey" value="'+esc(s.aiKey)+'"></div>'+
     '<button class="btn soft sm" data-act="ai-save">保存 AI 配置</button>'+
-    '<div class="hint">开启 AI 后，选中句子可以问「这段话在说什么」。填写接口前不会向外部发送任何内容。</div>'+
+    '<div class="hint">只有同时「开启 AI」「填了接口」「允许发送」时，章节片段才会联网。默认离线规则版不联网，可正常做题和追问。回答下方的「有用 / 没用」会作为本地反馈信号。</div>'+
   '</div>'+
   '<div class="card"><h3 style="margin:0 0 10px;font-family:var(--serif);font-size:16px">导入电子书</h3>'+
-    '<p class="muted" style="margin:0 0 12px">支持 TXT / Markdown 纯文本与粘贴正文。EPUB 需要先用阅读软件导出为 TXT；中文 TXT 会自动尝试常见编码。</p>'+
+    '<p class="muted" style="margin:0 0 12px">支持 EPUB（复用原书目录）、TXT / Markdown 与粘贴正文。中文 TXT 会自动识别 UTF-8 / GBK / Big5 编码；EPUB 首次解析需联网加载组件。</p>'+
     '<button class="btn" data-act="import-open">'+icon('upload',14)+'选择文件</button>'+
     '<button class="btn ghost" data-act="paste-open" style="margin-left:8px">粘贴正文</button>'+
     '<div class="hint">导入后会自动分章并抽取候选金句；你可以在书架的更多菜单里删除或重命名这本书。</div>'+
@@ -1201,12 +1316,13 @@ function importOpen(){
   const el=$('#importFile');
   if(!el){
     const input=document.createElement('input');input.type='file';input.id='importFile';
-    input.accept='.json,.txt,.md,text/plain,application/json';input.hidden=true;document.body.appendChild(input);
+    input.accept='.json,.txt,.md,.epub,text/plain,application/json,application/epub+zip';input.hidden=true;document.body.appendChild(input);
   }
   const f=$('#importFile');
   f.onchange=e=>{
     const file=e.target.files[0];if(!file)return;
     if(/\.json$/i.test(file.name)){importBackup(file);}
+    else if(/\.epub$/i.test(file.name)){readEpubFile(file);}
     else readBookFile(file);
     f.value='';
   };
@@ -1220,6 +1336,127 @@ function decodeBuffer(buf){
   }
   return new TextDecoder('utf-8').decode(buf);
 }
+/* ---------- EPUB 解析（按需加载 JSZip） ---------- */
+let jszipPromise=null;
+function loadJSZip(){
+  if(window.JSZip)return Promise.resolve(window.JSZip);
+  if(jszipPromise)return jszipPromise;
+  jszipPromise=new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+    s.onload=()=>window.JSZip?resolve(window.JSZip):reject(new Error('JSZip 未就绪'));
+    s.onerror=()=>reject(new Error('无法加载解析组件，请检查网络'));
+    document.head.appendChild(s);
+  }).catch(e=>{jszipPromise=null;throw e;});
+  return jszipPromise;
+}
+function xmlDoc(str){return new DOMParser().parseFromString(str,'application/xml');}
+function stripTags(html){
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  doc.querySelectorAll('script,style').forEach(n=>n.remove());
+  let t=doc.body?doc.body.textContent:'';
+  t=t.replace(/\u00a0/g,' ').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n');
+  return t.trim();
+}
+async function parseEpub(file){
+  const JSZip=await loadJSZip();
+  const zip=await JSZip.loadAsync(file);
+  const names=Object.keys(zip.files);
+  const find=(re)=>names.find(n=>re.test(n));
+  // 1. 定位 OPF
+  let opfPath=find(/^META-INF\/container\.xml$/i);
+  let opfName=null;
+  if(opfPath){
+    const c=xmlDoc(await zip.file(opfPath).async('string'));
+    const root=c.querySelector('rootfile');
+    if(root)opfName=root.getAttribute('full-path');
+  }
+  if(!opfName)opfName=find(/\.opf$/i);
+  if(!opfName)throw new Error('找不到书籍结构文件（OPF）');
+  const base=opfName.includes('/')?opfName.slice(0,opfName.lastIndexOf('/')+1):'';
+  const opf=xmlDoc(await zip.file(opfName).async('string'));
+  // 2. 元数据
+  const meta=(sel)=>{const n=opf.querySelector(sel);return n?n.textContent.trim():'';};
+  const title=meta('dc\\:title')||meta('title')||file.name.replace(/\.epub$/i,'');
+  const author=meta('dc\\:creator')||meta('creator')||'未知作者';
+  // 3. 清单：href -> 文件
+  const manifest={};
+  opf.querySelectorAll('manifest > item').forEach(it=>{
+    const id=it.getAttribute('id'),href=it.getAttribute('href');
+    if(id&&href)manifest[id]={href:decodeURIComponent(href),type:it.getAttribute('media-type')||''};
+  });
+  // 4. 目录：优先 nav.xhtml，其次 toc.ncx，取"有顺序"的列表
+  let spine=new Map();
+  const navItem=Object.values(manifest).find(m=>/nav/i.test(m.href)&&/\.xhtml|\.html/i.test(m.href))||
+                Object.values(manifest).find(m=>/ncx/i.test(m.href));
+  if(navItem){
+    const navPath=base+navItem.href;
+    if(zip.file(navPath)){
+      const navXml=xmlDoc(await zip.file(navPath).async('string'));
+      let items=[];
+      if(/ncx/i.test(navItem.href)){
+        navXml.querySelectorAll('navPoint').forEach(np=>{
+          const label=np.querySelector('text');
+          const content=np.querySelector('content');
+          if(content&&content.getAttribute('src'))items.push([content.getAttribute('src').split('#')[0],label?label.textContent.trim():'']);
+        });
+      }else{
+        navXml.querySelectorAll('nav a, a[href]').forEach(a=>{
+          const href=a.getAttribute('href');
+          if(href)items.push([href.split('#')[0],a.textContent.trim()]);
+        });
+      }
+      items.forEach(([href,label],i)=>{
+        const mf=Object.values(manifest).find(m=>m.href===href||m.href.endsWith('/'+href));
+        const key=mf?mf.href:href;
+        if(!spine.has(key))spine.set(key,label||('第 '+(i+1)+' 节'));
+      });
+    }
+  }
+  // 5. spine 兜底：按阅读顺序补全未进目录的文件
+  const spineIds=Array.from(opf.querySelectorAll('spine > itemref')).map(r=>r.getAttribute('idref'));
+  if(!spine.size){
+    spineIds.forEach(id=>{const m=manifest[id];if(m&&/html|xhtml/i.test(m.type+m.href))spine.set(m.href,'');});
+  }else{
+    spineIds.forEach(id=>{const m=manifest[id];if(m&&!spine.has(m.href)&&/html|xhtml/i.test(m.type+m.href))spine.set(m.href,'');});
+  }
+  let idx=0;
+  const chapters=[];
+  for(const [href,label] of spine){
+    const path=(base+href).replace(/\/+/g,'/').replace(/^\//,'');
+    const f=zip.file(path)||zip.file(decodeURIComponent(path));
+    if(!f)continue;
+    const body=stripTags(await f.async('string'));
+    if(!body)continue;
+    chapters.push({title:label||('第 '+(chapters.length+1)+' 节'),body});
+    idx++;
+    if(chapters.length>=400)break;
+  }
+  if(!chapters.length)throw new Error('没有解析出正文，可能是加密或非标准 EPUB');
+  return {title,author,chapters,text:chapters.map(c=>c.body).join('\n\n')};
+}
+async function readEpubFile(file){
+  toast('正在解析 EPUB…',{duration:3000});
+  try{
+    const book=await parseEpub(file);
+    openSheet(
+      '<div class="sheet-head"><h2>导入 EPUB</h2><button class="icon-btn" data-act="sheet-close">'+icon('close',18)+'</button></div>'+
+      '<div class="field"><label>书名</label><input type="text" id="bkTitle" value="'+esc(book.title)+'"></div>'+
+      '<div class="field"><label>作者</label><input type="text" id="bkAuthor" value="'+esc(book.author)+'"></div>'+
+      '<div class="muted" style="margin-bottom:10px">已按原书目录识别出 '+book.chapters.length+' 节：'+esc(book.chapters.slice(0,5).map(c=>c.title).join(' / '))+(book.chapters.length>5?' …':'')+'</div>'+
+      '<div class="field"><label>正文预览（可在导入后继续编辑章节）</label><textarea id="bkText" style="min-height:150px">'+esc(book.text.slice(0,120000))+'</textarea></div>'+
+      '<div class="hint">EPUB 已复用原书目录分节；下方文本框可继续修改。若解析结果不理想，可先用阅读软件导出 TXT 再导入。</div>'+
+      '<div class="sheet-foot"><button class="btn ghost" data-act="sheet-close">取消</button><button class="btn" data-act="import-book-epub">导入到书架</button></div>',true);
+    pendingEpub=book;
+  }catch(err){
+    openSheet(
+      '<div class="sheet-head"><h2>无法解析 EPUB</h2><button class="icon-btn" data-act="sheet-close">'+icon('close',18)+'</button></div>'+
+      '<p>'+esc(err.message||'解析失败')+'</p>'+
+      '<div class="hint">建议在阅读软件里把这本书导出为 TXT，再回到这里导入。TXT 同样支持中文编码自动识别。</div>'+
+      '<div class="sheet-foot"><button class="btn" data-act="sheet-close">知道了</button></div>');
+  }
+}
+let pendingEpub=null;
 function readBookFile(file){
   const reader=new FileReader();
   reader.onload=()=>{
@@ -1242,14 +1479,21 @@ function pasteOpen(){
     '<div class="field"><label>正文</label><textarea id="bkText" style="min-height:200px" placeholder="可以直接按章节粘贴，例如：第一章 ……"></textarea></div>'+
     '<div class="sheet-foot"><button class="btn ghost" data-act="sheet-close">取消</button><button class="btn" data-act="import-book">导入到书架</button></div>',true);
 }
-function commitBook(){
+function commitBook(useEpubToc){
   const title=($('#bkTitle').value||'未命名').trim();
   const author=($('#bkAuthor').value||'未知作者').trim();
   const text=$('#bkText').value.trim();
   if(!text){toast('正文不能为空');return;}
-  const b=normalizeBook({id:uid(),title,author,text,chapters:splitChapters(text),coverTone:state.books.length%5});
+  let chapters;
+  if(useEpubToc&&pendingEpub&&pendingEpub.chapters.length){
+    chapters=pendingEpub.chapters.map(c=>({title:c.title,body:c.body}));
+  }else{
+    chapters=splitChapters(text);
+  }
+  const b=normalizeBook({id:uid(),title,author,text,chapters,coverTone:state.books.length%5});
   b.quotes=autoExtract(b);
   state.books.push(b);state.activeBookId=b.id;state.updatedAt=now();
+  pendingEpub=null;
   saveState();closeSheet();setView('shelf');
   toast('已导入《'+title.slice(0,12)+'》',{action:'开始阅读',onAction:()=>openBook(b.id)});
 }
@@ -1274,10 +1518,18 @@ function startPush(){
   if(!state.settings.pushQuote||view!=='reader')return;
   pushTimer=setInterval(()=>{
     if(document.hidden||Date.now()<snoozeUntil)return;
-    const pool=allQuotes().filter(q=>q.source!=='auto');
+    // 优先提醒到期的复习
+    const due=state.settings.reviewEnabled?dueQuotes():[];
+    if(due.length){
+      const q=due[0];
+      toast('该复习一句了：'+q.text.slice(0,30)+(q.text.length>30?'…':''),{
+        duration:9000,action:'去复习',onAction:()=>{setView('quotes');startReview();}
+      });
+      return;
+    }
+    const pool=allQuotes().filter(q=>q.source!=='auto'&&q.id!==lastPushId);
     if(!pool.length)return;
-    const pool2=pool.filter(q=>q.id!==lastPushId);
-    const q=pool2[Math.floor(Math.random()*pool2.length)];
+    const q=pool[Math.floor(Math.random()*pool.length)];
     if(!q)return;lastPushId=q.id;
     toast('回看一句：'+q.text.slice(0,34)+(q.text.length>34?'…':''),{
       duration:9000,action:'查看',onAction:()=>quoteDetail(q.id)
@@ -1307,23 +1559,164 @@ const SyncAdapter={
     toast('已合并云端数据');
   }
 };
+/* ---------- AI 辅导 MVP：追问 / 小测 / 解释，规则离线降级 ---------- */
 const AIAdapter={
-  async explain(text,bookTitle){
+  configured(){const s=state.settings;return s.aiEnabled&&s.aiEndpoint&&s.aiConsent;},
+  async chat(system,user){
     const s=state.settings;
-    if(!s.aiEnabled||!s.aiEndpoint)return null;
     const r=await fetch(s.aiEndpoint,{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+s.aiKey},
       body:JSON.stringify({model:s.aiModel||'default',messages:[
-        {role:'system',content:'你是一位阅读辅导员。用苏格拉底式提问帮助读者理解，不直接给结论，不超过 120 字。'},
-        {role:'user',content:'书：《'+bookTitle+'》。句子：'+text}
-      ]})
+        {role:'system',content:system},{role:'user',content:user}
+      ],temperature:0.6})
     });
-    if(!r.ok)throw new Error('模型请求失败');
+    if(!r.ok)throw new Error('模型请求失败（'+r.status+'）');
     const j=await r.json();
     return (j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'没有收到回答';
+  },
+  // 解析模型返回的结构化 JSON（容错：剥掉 ```json 代码块）
+  parseJSON(txt){
+    try{return JSON.parse(txt);}catch(e){}
+    const m=String(txt).match(/\{[\s\S]*\}/);
+    if(m){try{return JSON.parse(m[0]);}catch(e){}}
+    return null;
+  },
+  async explain(text,bookTitle){
+    if(!this.configured())return this.ruleExplain(text);
+    try{
+      const out=await this.chat(
+        '你是阅读辅导员。用一两句白话解释这句话在说什么，不堆术语，不超过 100 字。只输出纯文本。',
+        '书：《'+bookTitle+'》。句子：'+text);
+      return {text:out,ref:''};
+    }catch(e){return Object.assign(this.ruleExplain(text),{offline:true});}
+  },
+  async inquire(chapter,bookTitle){
+    if(!this.configured())return this.ruleInquire(chapter);
+    try{
+      const raw=await this.chat(
+        '你是苏格拉底式阅读辅导员。针对这一章提出 3 个层层递进、能引发思考的问题，不要直接给答案。'+
+        '只输出 JSON：{"questions":["问题1","问题2","问题3"]}',
+        '书：《'+bookTitle+'》。章节：'+chapter.title+'。正文节选：'+chapter.body.slice(0,900));
+      const j=this.parseJSON(raw);
+      const qs=j&&Array.isArray(j.questions)&&j.questions.length?j.questions.slice(0,3):null;
+      return qs?{questions:qs,model:true}:this.ruleInquire(chapter);
+    }catch(e){return Object.assign(this.ruleInquire(chapter),{offline:true});}
+  },
+  async quiz(chapter,bookTitle){
+    if(!this.configured())return this.ruleQuiz(chapter);
+    try{
+      const raw=await this.chat(
+        '你是阅读辅导员。根据这一章出 3 道理解题，每题 4 个选项、1 个正确答案。'+
+        '只输出 JSON：{"questions":[{"q":"题干","options":["A","B","C","D"],"answer":0,"why":"解析"}]}',
+        '书：《'+bookTitle+'》。章节：'+chapter.title+'。正文节选：'+chapter.body.slice(0,900));
+      const j=this.parseJSON(raw);
+      const qs=j&&Array.isArray(j.questions)&&j.questions.length?j.questions.filter(x=>x&&x.q&&Array.isArray(x.options)&&x.options.length>=2).slice(0,3):null;
+      return qs&&qs.length?{questions:qs,model:true}:this.ruleQuiz(chapter);
+    }catch(e){return Object.assign(this.ruleQuiz(chapter),{offline:true});}
+  },
+  /* ---- 规则版（离线降级） ---- */
+  ruleExplain(text){
+    const key=(text.match(TOPICS)||[])[0]||'';
+    let body='这句话在谈「'+(key||'一个观点')+'」。可以先问自己：作者在肯定什么、又在反对什么？';
+    if(/不是|并非|而是/.test(text))body='这句话在用对比强调观点——先否定了一种常见看法，再提出作者自己的判断。';
+    else if(/因为|所以|由于|因此/.test(text))body='这句话在讲因果关系：前半是原因或依据，后半是推出的结论。';
+    else if(/只有|必须|关键|重要/.test(text))body='这句话在强调某个条件或要点，值得留意它成立的前提。';
+    return {text:body,ref:'规则生成',offline:true};
+  },
+  ruleInquire(chapter){
+    const t=chapter.title;
+    return {questions:[
+      '「'+t+'」这一节的核心主张，如果用你自己的话说，会是什么？',
+      '作者给出的理由里，哪一个你最认同？哪一个你还有保留？',
+      '如果把这节的结论用到你熟悉的场景，会发生什么变化？'
+    ],offline:true};
+  },
+  ruleQuiz(chapter){
+    const sentences=chapter.body.split(/[。！？\n]/).map(s=>s.trim()).filter(s=>s.length>=8);
+    const pick=sentences.slice(0,3);
+    if(pick.length<2)return {questions:[],offline:true};
+    return {questions:pick.map((s,i)=>{
+      const other=sentences[(i+3)%sentences.length]||'以上都不对';
+      const correct=s.slice(0,Math.min(18,s.length));
+      const wrong=other.slice(0,Math.min(18,other.length));
+      return {q:'根据「'+chapter.title+'」，下面哪一句更接近原文？',
+        options:[correct,wrong,'文中没有提到'],answer:0,
+        why:'原文：「'+s.slice(0,40)+(s.length>40?'…':'')+'」',ref:s.slice(0,40)};
+    }),offline:true};
+  },
+  feedback(key,useful){
+    // 训练信号：本地累计「有用/没用」计数，供后续打分参考
+    const s=state.settings;s.aiFeedback=s.aiFeedback||{};
+    const rec=s.aiFeedback[key]||{up:0,down:0};
+    if(useful)rec.up++;else rec.down++;
+    s.aiFeedback[key]=rec;s.updatedAt=now();saveState(true);
   }
 };
+
+/* ---------- AI 辅导场景 UI ---------- */
+function aiShell(title,body,foot){
+  openSheet('<div class="sheet-head"><h2>'+title+'</h2><button class="icon-btn" data-act="sheet-close">'+icon('close',18)+'</button></div>'+body+(foot||''));
+}
+function fbButtons(key){
+  return '<div class="feedback"><span class="ai-note">这个回答对你有帮助吗？</span>'+
+    '<button class="btn ghost sm" data-act="ai-fb" data-value="no" data-key="'+esc(key)+'">没用</button>'+
+    '<button class="btn soft sm" data-act="ai-fb" data-value="yes" data-key="'+esc(key)+'">有用</button></div>';
+}
+async function openAIInquire(){
+  const b=currentBook();if(!b)return;
+  const ci=b.progress.chapter,ch=b.chapters[ci];
+  aiShell('苏格拉底式追问','<div class="ai-note" style="margin-bottom:12px">先自己想一想，再看提示。'+(!AIAdapter.configured()?'（离线规则版）':'')+'</div><div id="aiBody"><div class="ai-note"><span class="spinner"></span> 正在生成…</div></div>');
+  try{
+    const r=await AIAdapter.inquire(ch,b.title);
+    const body=r.questions.map((q,i)=>'<div class="qa-card"><div class="qa-q"><span class="chip accent">'+(i+1)+'</span> '+esc(q)+'</div></div>').join('');
+    $('#aiBody').innerHTML=body+'<div class="hint">回答引用位置：第 '+(ci+1)+' 节 · '+esc(ch.title)+'</div>'+fbButtons('inquire:'+b.id+':'+ci);
+  }catch(err){$('#aiBody').innerHTML='<div class="muted">生成失败：'+esc(err.message)+'</div>';}
+}
+async function openAIQuiz(){
+  const b=currentBook();if(!b)return;
+  const ci=b.progress.chapter,ch=b.chapters[ci];
+  aiShell('3 题理解小测','<div class="ai-note" style="margin-bottom:12px">检验一下是否真的读懂了。'+(!AIAdapter.configured()?'（离线规则版）':'')+'</div><div id="aiBody"><div class="ai-note"><span class="spinner"></span> 正在出题…</div></div>');
+  try{
+    const r=await AIAdapter.quiz(ch,b.title);
+    if(!r.questions||!r.questions.length){$('#aiBody').innerHTML='<div class="muted">这一节太短，暂时出不了题。</div>';return;}
+    window._quiz={questions:r.questions,answers:{},chapter:ci,bookId:b.id};
+    $('#aiBody').innerHTML=r.questions.map((qq,i)=>
+      '<div class="qa-card"><div class="qa-q">'+(i+1)+'. '+esc(qq.q)+'</div>'+
+      '<div class="opt-list">'+qq.options.map((op,k)=>'<button class="opt" data-act="ai-answer" data-q="'+i+'" data-k="'+k+'">'+String.fromCharCode(65+k)+'. '+esc(op)+'</button>').join('')+'</div>'+
+      '<div class="qa-meta" id="quizWhy'+i+'"></div></div>').join('')+
+      '<button class="btn" data-act="ai-quiz-grade" style="margin-top:6px">提交并查看解析</button>';
+  }catch(err){$('#aiBody').innerHTML='<div class="muted">出题失败：'+esc(err.message)+'</div>';}
+}
+function gradeQuiz(){
+  const qz=window._quiz;if(!qz)return;
+  let right=0;
+  qz.questions.forEach((qq,i)=>{
+    const chosen=qz.answers[i];
+    $$( '#aiBody [data-act="ai-answer"][data-q="'+i+'"]').forEach(btn=>{
+      const k=Number(btn.dataset.k);
+      btn.classList.remove('right','wrong');
+      if(k===Number(qq.answer))btn.classList.add('right');
+      else if(k===chosen)btn.classList.add('wrong');
+    });
+    const why=$('#quizWhy'+i);
+    if(why)why.textContent=(chosen===Number(qq.answer)?'答对了。':'正确答案 '+(String.fromCharCode(65+Number(qq.answer)))+'。')+(qq.why?' '+qq.why:'');
+    if(chosen===Number(qq.answer))right++;
+  });
+  const bar=document.createElement('div');
+  bar.className='review-tip';bar.style.marginTop='14px';
+  bar.innerHTML='<div class="grow"><b>答对 '+right+' / '+qz.questions.length+'</b><span>'+(right===qz.questions.length?'这一节读得很扎实。':'回去看看标红的选项对应的原文吧。')+'</span></div>';
+  $('#aiBody').appendChild(bar);
+  $('#aiBody').appendChild(Object.assign(document.createElement('div'),{innerHTML:fbButtons('quiz:'+qz.bookId+':'+qz.chapter)}));
+}
+async function openAIExplain(text){
+  aiShell('这句话在说什么','<div class="ai-note" style="margin-bottom:12px">选中句：'+esc(text.slice(0,40))+(text.length>40?'…':'')+'</div><div id="aiBody"><div class="ai-note"><span class="spinner"></span> 正在解释…</div></div>');
+  try{
+    const b=currentBook();
+    const r=await AIAdapter.explain(text,b?b.title:'');
+    $('#aiBody').innerHTML='<div class="qa-card"><div class="qa-q">'+esc(r.text)+'</div>'+(r.ref?'<div class="qa-meta">来源：'+esc(r.ref)+'</div>':'')+'</div>'+fbButtons('explain:'+hashStr(text));
+  }catch(err){$('#aiBody').innerHTML='<div class="muted">解释失败：'+esc(err.message)+'</div>';}
+}
 
 /* ============ 事件总线 ============ */
 document.addEventListener('click',async e=>{
@@ -1356,6 +1749,29 @@ document.addEventListener('click',async e=>{
     case 'chapter-next':goChapter((currentBook()||{progress:{chapter:0}}).progress.chapter+1);break;
     case 'sel-quote':addFromSelection('quote');break;
     case 'sel-point':addFromSelection('point');break;
+    case 'ai-inquire':await openAIInquire();break;
+    case 'ai-quiz':await openAIQuiz();break;
+    case 'ai-answer':{
+      const qi=Number(el.dataset.q),k=Number(el.dataset.k);
+      if(!window._quiz)break;
+      window._quiz.answers[qi]=k;
+      $$( '#aiBody [data-act="ai-answer"][data-q="'+qi+'"]').forEach(b=>b.classList.toggle('right',Number(b.dataset.k)===k));
+      break;
+    }
+    case 'ai-quiz-grade':gradeQuiz();break;
+    case 'ai-explain':{
+      const sel=window.getSelection();const txt=sel&&sel.toString().trim();
+      $('#selbar').classList.remove('show');
+      if(txt)await openAIExplain(txt);else toast('先选中一句话');
+      break;
+    }
+    case 'ai-fb':{
+      AIAdapter.feedback(el.dataset.key||'',v==='yes');
+      toast('谢谢反馈');
+      const layer=$('#sheet');
+      const host=el.closest('.sheet-foot');if(host)host.innerHTML='<span class="chip accent">已记录，感谢反馈</span>';
+      break;
+    }
     case 'sel-cancel':$('#selbar').classList.remove('show');window.getSelection().removeAllRanges();break;
     case 'quote-open':quoteDetail(id);break;
     case 'quote-goto':backToQuote(id);break;
@@ -1372,11 +1788,26 @@ document.addEventListener('click',async e=>{
       q.updatedAt=now();saveState();closeSheet();renderQuotes();toast('笔记已保存');break;
     }
     case 'quote-delete':
-      confirmSheet({title:'删除这条摘录？',body:'删除后无法恢复。',danger:true,confirmText:'删除',onConfirm:()=>{
+      confirmSheet({title:'删除这条摘录？',body:'删除后可在提示里点「撤销」找回。',danger:true,confirmText:'删除',onConfirm:()=>{
         const q=findQuote(id);const b=q?bookOfQuote(q):null;
-        if(b&&q)b.quotes=b.quotes.filter(x=>x.id!==id);
-        saveState();closeSheet();renderCurrent();toast('已删除');
+        if(b&&q){
+          const idx=b.quotes.indexOf(q);
+          b.quotes=b.quotes.filter(x=>x.id!==id);
+          saveState();closeSheet();renderCurrent();
+          toast('已删除摘录',{duration:6000,action:'撤销',onAction:()=>{
+            const bk=findBook(q.bookId)||b;
+            if(bk&&!bk.quotes.some(x=>x.id===q.id)){
+              bk.quotes.splice(Math.min(idx,bk.quotes.length),0,q);
+              saveState();renderCurrent();toast('已恢复');
+            }
+          }});
+        }else{closeSheet();}
       }});break;
+    case 'review-start':startReview();break;
+    case 'review-reveal':reviewRevealed=true;showReviewCard();break;
+    case 'review-ok':answerReview(true);break;
+    case 'review-again':answerReview(false);break;
+    case 'review-skip':reviewRevealed=false;reviewIdx++;showReviewCard();break;
     case 'quote-random':{
       const pool=allQuotes();if(!pool.length){toast('还没有摘录');break;}
       const q=pool[Math.floor(Math.random()*pool.length)];quoteDetail(q.id);break;
@@ -1399,7 +1830,8 @@ document.addEventListener('click',async e=>{
         '<div class="sheet-foot"><button class="btn" data-act="sheet-close">知道了</button></div>');break;
     case 'import-open':importOpen();break;
     case 'paste-open':pasteOpen();break;
-    case 'import-book':commitBook();break;
+    case 'import-book':commitBook(false);break;
+    case 'import-book-epub':commitBook(true);break;
     case 'import-apply':
       state=pendingImport||state;pendingImport=null;saveState();closeSheet();renderAll();toast('数据已合并');break;
     case 'export-backup':exportBackup();break;
@@ -1411,6 +1843,8 @@ document.addEventListener('click',async e=>{
     case 'set-daily':state.settings.dailyQuote=v==='true';break;
     case 'set-push':state.settings.pushQuote=v==='true';startPush();break;
     case 'set-interval':state.settings.pushSeconds=Number(v);startPush();break;
+    case 'set-review':state.settings.reviewEnabled=v==='true';break;
+    case 'set-reviewscope':state.settings.reviewOnlyMine=v==='true';break;
     case 'set-ocr':state.settings.ocrEngine=v;break;
     case 'set-ai':state.settings.aiEnabled=v==='true';break;
     case 'sync-save':

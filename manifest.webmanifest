@@ -1,0 +1,13 @@
+{
+  "name": "ReadFlow · 阅读流",
+  "short_name": "ReadFlow",
+  "description": "导入、阅读、摘录、导图与纸质书识别",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f0e9",
+  "theme_color": "#3f6b57",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

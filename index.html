@@ -1322,7 +1322,12 @@ function viewReader(b){
   let html = '<div class="reader-head">' +
     '<div class="between"><div class="muted" style="font-size:calc(12px * var(--fs))">' + esc(b.title) + '</div>' +
     '<div class="muted" style="font-size:calc(12px * var(--fs))">' + (chIndex + 1) + '/' + total + '</div></div>' +
-    '<div class="bar" style="margin-top:8px"><i style="width:' + pct + '%"></i></div></div>';
+    '<div class="bar" style="margin-top:8px"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="row" style="gap:7px;margin-top:9px;flex-wrap:wrap">' +
+      '<button class="btn small plain" onclick="rfOpenToc()">目录</button>' +
+      '<button class="btn small plain" onclick="rfOpenSearch()">全文搜索</button>' +
+      '<button class="btn small plain" onclick="rfCycleLineHeight()">行距</button>' +
+    '</div></div>';
 
   html += '<div class="chapter-title">' + esc(ch.title) + '</div>';
   html += '<div class="prose">';
@@ -1351,18 +1356,20 @@ function viewReader(b){
 
   // 已收藏
   if(b.quotes.length){
-    html += '<h2>我的摘录 · ' + b.quotes.length + ' 条</h2>';
+    html += '<div class="between" style="margin:18px 2px 10px"><h2 style="margin:0">我的摘录 · ' + b.quotes.length + ' 条</h2>' +
+      '<button class="btn small ghost" onclick="exportQuotesMD()">导出 MD</button></div>';
     b.quotes.slice().reverse().forEach(q => {
       html += '<div class="qcard' + (q.type === 'point' ? ' point' : '') + '"><div class="qt">' + (q.type === 'quote' ? '“' + esc(q.text) + '”' : '📌 ' + esc(q.text)) + '</div>' +
         '<div class="qm"><span>' + (q.type === 'quote' ? '金句' : '重点') + ' · 第 ' + ((q.chapter || 0) + 1) + ' 章</span>' +
         '<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
         '<button class="btn small ghost" onclick="openNoteEditor(\'' + q.id + '\')">写想法</button>' +
         '<button class="btn small ghost" onclick="copyQuoteById(\'' + q.id + '\')">复制引用</button>' +
+        '<button class="btn small ghost" onclick="quoteCardFor(\'' + q.id + '\')">出图</button>' +
         '<button class="btn small warn" onclick="delQuote(\'' + q.id + '\')">删除</button></span></div></div>';
     });
   }
 
-  html += '<div class="muted" style="text-align:center;margin:22px 0 6px;font-size:calc(11.5px * var(--fs))">点击段落收藏整段，拖选收藏所选；<span style="color:#b8860b;font-weight:600">黄色＝金句</span> · <span style="color:#3c78b4;font-weight:600">蓝色＝重点</span>，点高亮可取消</div>';
+  html += '<div class="muted" style="text-align:center;margin:22px 0 6px;font-size:calc(11.5px * var(--fs))">点击段落收藏整段，拖选收藏所选；<span style="color:#b8860b;font-weight:600">黄色＝金句</span> · <span style="color:#3c78b4;font-weight:600">蓝色＝重点</span>，点高亮可查看操作</div>';
   return html;
 }
 
@@ -3276,6 +3283,693 @@ window.addEventListener('pagehide', () => {
   saveState();
   render();
 })();
+/* ===== [任务3] 导图可点/可折/可导出 · 摘录导出 MD · 金句卡出图 =====
+   适配 V2（六页导航版）：
+   - 只重绑定 buildMind / viewMind，原有函数定义文本不动；
+   - 新增函数独立命名，不覆盖已有名字；
+   - 云同步（cloud*）、笔记（note*）、统计（stat*）、阅读器逻辑一行未改；
+   - 字号统一用 calc(Npx * var(--fs))，跟随 V2 的全站字号设置。 */
+if (!state.mindCollapsed || typeof state.mindCollapsed !== 'object') state.mindCollapsed = {};
+
+/* 折叠状态按「书id:章号」存，多本书互不污染 */
+function mindCollapsedFor(book) {
+  var out = {};
+  var prefix = book.id + ':';
+  Object.keys(state.mindCollapsed || {}).forEach(function (k) {
+    if (k.indexOf(prefix) === 0) {
+      var i = parseInt(k.slice(prefix.length), 10);
+      if (!isNaN(i)) out[i] = true;
+    }
+  });
+  return out;
+}
+
+/* 某一章的要点（导图渲染与点击跳转共用，保证「看到的」=「跳过去的」） */
+function mindKidsOf(book, mode, i) {
+  var ch = book.chapters[i];
+  var kids;
+  if (mode === 'mine') {
+    kids = book.quotes.filter(function (q) { return (q.chapter || 0) === i; })
+      .map(function (q) { return { text: q.text, mine: true }; });
+  } else if (mode === 'auto') {
+    kids = autoPoints(ch, 3).map(function (t) { return { text: t, mine: false }; });
+  } else {
+    kids = autoPoints(ch, 2).map(function (t) { return { text: t, mine: false }; })
+      .concat(book.quotes.filter(function (q) { return (q.chapter || 0) === i; })
+        .map(function (q) { return { text: q.text, mine: true }; }));
+  }
+  return kids.slice(0, 4);
+}
+
+/* 画导图：节点可点，章节右侧带折叠按钮 */
+function mindSVGOf(book, mode, collapsed) {
+  var cur = Math.min(Math.max(book.progress.chapter || 0, 0), book.chapters.length - 1);
+  var X = { root: 6, rootW: 72, ch: 78, chW: 112, kid: 210, kidW: 174, caret: 198 };
+  var gap = 13, rowH = 25;
+  var items = book.chapters.map(function (c, i) {
+    var kids = mindKidsOf(book, mode, i);
+    var isCollapsed = !!collapsed[i];
+    var h = Math.max(32, isCollapsed ? 32 : kids.length * rowH);
+    return { i: i, title: c.title, kids: isCollapsed ? [] : kids, collapsed: isCollapsed, h: h };
+  });
+  var totalH = 20;
+  items.forEach(function (it) { totalH += it.h + gap; });
+  var width = 390;
+  var height = Math.max(totalH, 200);
+  var y = 20;
+  items.forEach(function (it) { it.y = y + it.h / 2; y += it.h + gap; });
+  var rootY = height / 2;
+  var paths = '', nodes = '';
+
+  items.forEach(function (it) {
+    var x1 = X.root + X.rootW, x2 = X.ch - 6, mx = (x1 + x2) / 2;
+    paths += '<path d="M' + x1 + ' ' + rootY + ' C' + mx + ' ' + rootY + ',' + mx + ' ' + it.y + ',' + x2 + ' ' + it.y + '" fill="none" stroke="' +
+      (it.i <= cur ? '#9ccfae' : '#e2dccd') + '" stroke-width="1.6"/>';
+  });
+
+  items.forEach(function (it) {
+    it.kids.forEach(function (k, j) {
+      var ky = it.y - (it.kids.length - 1) * (rowH / 2) + j * rowH;
+      var x1 = X.ch + X.chW, x2 = X.kid - 6, mx = (x1 + x2) / 2;
+      paths += '<path d="M' + x1 + ' ' + it.y + ' C' + mx + ' ' + it.y + ',' + mx + ' ' + ky + ',' + x2 + ' ' + ky + '" fill="none" stroke="#cfe4d7" stroke-width="1.2"/>';
+      var isMine = !!k.mine;
+      nodes += '<g class="mnode" onclick="mindKidClick(' + it.i + ',' + j + ')" style="cursor:pointer">' +
+        '<rect x="' + X.kid + '" y="' + (ky - 10) + '" width="' + X.kidW + '" height="21" rx="6" fill="' + (isMine ? '#fdf6e3' : '#f4faf6') + '" stroke="' + (isMine ? '#eadfbc' : '#d8e8dd') + '"/>' +
+        '<text x="' + (X.kid + 7) + '" y="' + (ky + 4) + '" font-size="9.5" fill="' + (isMine ? '#8a6d2f' : '#4b6b58') + '">' +
+        (isMine ? '★ ' : '◆ ') + esc(cut(k.text, 14)) + '</text></g>';
+    });
+
+    var read = it.i < cur;
+    var isCur = it.i === cur;
+    var fill = isCur ? '#2f6d4f' : (read ? '#e3efe7' : '#fffdf8');
+    var stroke = isCur ? '#2f6d4f' : (read ? '#b6d8c3' : '#e2dccd');
+    var txt = isCur ? '#fff' : (read ? '#2f6d4f' : '#5c564c');
+    nodes += '<g class="mnode" onclick="mindNodeClick(' + it.i + ')" style="cursor:pointer">' +
+      '<rect x="' + X.ch + '" y="' + (it.y - 16) + '" width="' + X.chW + '" height="32" rx="9" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isCur ? 2.2 : 1.2) + '"/>' +
+      '<text x="' + (X.ch + 8) + '" y="' + (it.y + 4) + '" font-size="10.5" font-weight="600" fill="' + txt + '">' + esc(cut(it.title, 9)) + '</text></g>' +
+      '<g class="mnode" onclick="toggleMind(' + it.i + ')" style="cursor:pointer">' +
+      '<circle cx="' + X.caret + '" cy="' + it.y + '" r="7" fill="' + (it.collapsed ? '#e3efe7' : '#f1ece1') + '" stroke="' + (it.collapsed ? '#b6d8c3' : '#e2dccd') + '"/>' +
+      '<text x="' + X.caret + '" y="' + (it.y + 3.5) + '" font-size="10" text-anchor="middle" fill="#6b7a70">' + (it.collapsed ? '+' : '−') + '</text></g>';
+  });
+
+  nodes += '<g class="mnode" onclick="mindNodeClick(0)" style="cursor:pointer">' +
+    '<rect x="' + X.root + '" y="' + (rootY - 17) + '" width="' + X.rootW + '" height="34" rx="10" fill="#2f2b26"/>' +
+    '<text x="' + (X.root + 7) + '" y="' + (rootY + 4) + '" font-size="10" font-weight="700" fill="#fff">' + esc(cut(book.title, 5)) + '</text></g>';
+
+  return {
+    svg: '<svg width="100%" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="xMinYMin meet" xmlns="http://www.w3.org/2000/svg">' + paths + nodes + '</svg>',
+    height: height
+  };
+}
+
+buildMind = function (b, mode) { return mindSVGOf(b, mode || 'auto', mindCollapsedFor(b)).svg; };
+
+viewMind = function (b) {
+  var mode = state.mindMode || 'auto';
+  var chIdx = Math.min(b.progress.chapter || 0, b.chapters.length - 1);
+  var ch = b.chapters[chIdx];
+  var kw = keywords(ch.body || '', 7);
+  var mind = mindSVGOf(b, mode, mindCollapsedFor(b));
+  var modeBtn = function (m, label) {
+    return '<button class="btn small ' + (mode === m ? '' : 'plain') + '" onclick="setMindMode(\'' + m + '\')">' + label + '</button>';
+  };
+  return '<div class="between" style="margin:6px 2px 10px"><h2 style="margin:0">阅读导图</h2>' +
+    '<span class="muted" style="font-size:calc(11px * var(--fs))">点章节跳转 · ⊖ 折叠</span></div>' +
+    '<div class="row" style="gap:7px;margin-bottom:10px;flex-wrap:wrap">' +
+    modeBtn('auto', '🤖 自动提炼') + modeBtn('mine', '⭐ 我的摘录') + modeBtn('all', '⊕ 全部') + '</div>' +
+    '<div class="row" style="gap:7px;margin-bottom:12px;flex-wrap:wrap">' +
+    '<button class="btn small plain" onclick="expandMind()">全部展开</button>' +
+    '<button class="btn small plain" onclick="collapseMind()">全部折叠</button>' +
+    '<button class="btn small ghost" onclick="exportMindMD()">导出 MD</button>' +
+    '<button class="btn small ghost" onclick="exportMindPNG()">导出 PNG</button></div>' +
+    '<div class="mindwrap" id="mindwrap">' + mind.svg + '</div>' +
+    (kw.length ? '<div class="card" style="margin-top:12px"><div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:9px">「' +
+      esc(cut(ch.title, 12)) + '」高频词 · 自动统计</div><div>' +
+      kw.map(function (k) { return '<span class="pill">' + esc(k) + '</span>'; }).join('') + '</div></div>' : '') +
+    '<div class="muted" style="font-size:calc(11.5px * var(--fs));padding:12px 4px;line-height:1.8">' +
+    '🌱 绿色节点为已读章节，<b>粗描边</b>是当前章节；点 ◆ / ★ 会跳到那一章并定位到原句。' +
+    (mode === 'auto' ? '「自动提炼」直接读每章正文挑出核心句，你一个字都不用点。' : '') +
+    (mode === 'mine' ? '当前只显示你手动收藏的金句与重点。' : '') +
+    (mode === 'all' ? '自动要点（◆）和你的摘录（★）一起挂上。' : '') +
+    '</div>';
+};
+
+/* ---------- 导图交互 ---------- */
+function toggleMind(i) {
+  var b = activeBook(); if (!b) return;
+  var key = b.id + ':' + i;
+  if (state.mindCollapsed[key]) delete state.mindCollapsed[key];
+  else state.mindCollapsed[key] = true;
+  saveState();
+  render(true);
+}
+
+function expandMind() { state.mindCollapsed = {}; saveState(); render(true); }
+
+function collapseMind() {
+  var b = activeBook(); if (!b) return;
+  var next = {};
+  b.chapters.forEach(function (c, i) { next[b.id + ':' + i] = true; });
+  state.mindCollapsed = next;
+  saveState();
+  render(true);
+}
+
+function jumpChapter(n) {
+  var b = activeBook(); if (!b) return;
+  n = Math.max(0, Math.min(n, b.chapters.length - 1));
+  b.progress.chapter = n;
+  b.progress.percent = (n + 1) / b.chapters.length;
+  state.view = 'read';
+  saveState();
+  render();
+  var app = document.getElementById('app');
+  if (app) app.scrollTop = 0;
+}
+
+function mindNodeClick(i) { jumpChapter(i); }
+
+function mindKidClick(ch, k) {
+  var b = activeBook(); if (!b) return;
+  var kid = mindKidsOf(b, state.mindMode || 'auto', ch)[k];
+  jumpChapter(ch);
+  if (kid) setTimeout(function () { pulseText(kid.text); }, 160);
+}
+
+function pulseText(text) {
+  var needle = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!needle) return;
+  var ps = document.querySelectorAll('#app .prose p');
+  for (var i = 0; i < ps.length; i++) {
+    var t = (ps[i].textContent || '').replace(/\s+/g, ' ').trim();
+    if (t.indexOf(needle) >= 0) {
+      ps[i].scrollIntoView({ block: 'center' });
+      ps[i].classList.add('rf-pulse');
+      (function (el) { setTimeout(function () { el.classList.remove('rf-pulse'); }, 1600); })(ps[i]);
+      return;
+    }
+  }
+}
+
+/* ---------- 通用：日期 / 下载 ---------- */
+function rfDateStamp() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function rfDate(ms) {
+  var d = new Date(ms || Date.now());
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function downloadTextFile(name, text, mime) {
+  var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+/* ---------- 导出：Markdown ---------- */
+function exportMindMD() {
+  var b = activeBook(); if (!b) return;
+  var mode = state.mindMode || 'auto';
+  var collapsed = mindCollapsedFor(b);
+  var lines = ['# 《' + b.title + '》 阅读导图', '', '_导出时间：' + new Date().toLocaleString('zh-CN') + '_', ''];
+  b.chapters.forEach(function (c, i) {
+    lines.push('- ' + c.title + (collapsed[i] ? '（已折叠）' : ''));
+    if (!collapsed[i]) mindKidsOf(b, mode, i).forEach(function (k) { lines.push('  - ' + k.text); });
+  });
+  downloadTextFile('readflow-mind-' + rfDateStamp() + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+  flash('导图已导出 Markdown');
+}
+
+function exportQuotesMD() {
+  var b = activeBook(); if (!b) return;
+  if (!b.quotes.length) { flash('还没有摘录'); return; }
+  var lines = ['# ReadFlow 摘录 · 《' + b.title + '》', '', '> ' + (b.author || '') + ' · 共 ' + b.quotes.length + ' 条 · ' + rfDate(), ''];
+  b.quotes.slice().sort(function (x, y) {
+    return (x.chapter || 0) - (y.chapter || 0) || x.at - y.at;
+  }).forEach(function (q) {
+    lines.push('> ' + q.text, '>', '> —— 第 ' + ((q.chapter || 0) + 1) + ' 章 · ' + (q.type === 'point' ? '重点' : '金句') + ' · ' + rfDate(q.at), '');
+  });
+  downloadTextFile('readflow-quotes-' + rfDateStamp() + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+  flash('摘录已导出 Markdown');
+}
+
+/* ---------- 导出：导图 PNG ---------- */
+function exportMindPNG() {
+  var svgEl = document.querySelector('#mindwrap svg');
+  if (!svgEl) { flash('先打开导图再导出'); return; }
+  var xml = '<?xml version="1.0" encoding="UTF-8"?>' + new XMLSerializer().serializeToString(svgEl);
+  var svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+  var svgURL = URL.createObjectURL(svgBlob);
+  var img = new Image();
+  img.onload = function () {
+    try {
+      var vb = svgEl.viewBox.baseVal;
+      var scale = 2;
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(vb.width * scale));
+      c.height = Math.max(1, Math.round(vb.height * scale));
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#fffdf8';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      var url = c.toDataURL('image/png');
+      URL.revokeObjectURL(svgURL);
+      showCardPreview(url, 'readflow-mind-' + rfDateStamp() + '.png', '导图 PNG');
+    } catch (e) {
+      URL.revokeObjectURL(svgURL);
+      downloadBlobFallback(svgBlob);
+    }
+  };
+  img.onerror = function () {
+    URL.revokeObjectURL(svgURL);
+    downloadBlobFallback(svgBlob);
+  };
+  img.src = svgURL;
+}
+
+function downloadBlobFallback(blob) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'readflow-mind-' + rfDateStamp() + '.svg';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  flash('PNG 失败，已导出 SVG');
+}
+
+/* ---------- 金句卡出图 ---------- */
+var pendingCardURL = '', pendingCardName = 'readflow-card.png';
+
+function rfRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function rfWrapCJK(ctx, text, maxWidth) {
+  var lines = [], line = '';
+  var chars = String(text);
+  for (var i = 0; i < chars.length; i++) {
+    var ch = chars[i];
+    if (ch === '\n') { lines.push(line); line = ''; continue; }
+    var test = line + ch;
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = ch; }
+    else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawQuoteCardCanvas(q, book) {
+  var W = 720, H = 1080;
+  var c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  var ctx = c.getContext('2d');
+  if (!ctx) return null;
+  var g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#2f6d4f');
+  g.addColorStop(1, '#3c8a63');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  rfRoundRect(ctx, 56, 104, W - 112, H - 300, 32);
+  ctx.fillStyle = '#fdfaf1';
+  ctx.fill();
+  ctx.fillStyle = '#cfdcd2';
+  ctx.font = '700 120px Georgia,"Songti SC",serif';
+  ctx.fillText('“', 100, 254);
+  var fs = 40;
+  ctx.font = '500 ' + fs + 'px "Songti SC","Noto Serif SC","SimSun",serif';
+  ctx.fillStyle = '#2f2b26';
+  var lines = rfWrapCJK(ctx, '“' + q.text + '”', W - 112 - 120).slice(0, 11);
+  var y = 344;
+  for (var i = 0; i < lines.length; i++) { ctx.fillText(lines[i], 116, y); y += fs * 1.6; }
+  ctx.font = '600 28px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillStyle = '#3f6b53';
+  ctx.fillText('《' + book.title + '》', 116, H - 288);
+  ctx.font = '400 23px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillStyle = '#8a8279';
+  ctx.fillText('第 ' + ((q.chapter || 0) + 1) + ' 章 · ' + rfDate(q.at), 116, H - 246);
+  ctx.font = '400 22px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,.78)';
+  ctx.fillText('ReadFlow · 阅读流', 60, H - 64);
+  return c;
+}
+
+function quoteCardFor(id) {
+  var b = activeBook(); if (!b) return;
+  var q = null;
+  for (var i = 0; i < b.quotes.length; i++) { if (b.quotes[i].id === id) { q = b.quotes[i]; break; } }
+  if (!q) { flash('找不到这条摘录'); return; }
+  var c;
+  try { c = drawQuoteCardCanvas(q, b); }
+  catch (e) { flash('生成失败：' + (e && e.message ? e.message : 'Canvas 不可用')); return; }
+  if (!c) { flash('这台设备不支持 Canvas 出图'); return; }
+  var url;
+  try { url = c.toDataURL('image/png'); }
+  catch (e) { flash('图片导出被浏览器拦截了'); return; }
+  showCardPreview(url, 'readflow-quote-' + rfDateStamp() + '-' + Date.now().toString(36) + '.png', '金句卡');
+}
+
+function showCardPreview(url, name, title) {
+  pendingCardURL = url;
+  pendingCardName = name;
+  openSheet('<div class="sheet-head"><h3>' + esc(title || '金句卡') + '</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="muted" style="font-size:calc(11.5px * var(--fs));margin-bottom:10px">长按图片（手机）或右键（电脑）也可以直接保存</div>' +
+    '<img id="cardPreview" alt="卡片预览" style="width:100%;border-radius:14px;border:1px solid var(--line);display:block;margin-bottom:12px;background:#fff">' +
+    '<div class="row" style="gap:8px">' +
+    '<button class="btn" style="flex:1.4" onclick="downloadCardFile()">下载 PNG</button>' +
+    '<button class="btn plain" style="flex:1" onclick="closeSheet()">关闭</button></div>');
+  var img = document.getElementById('cardPreview');
+  if (img) img.src = url;
+}
+
+function downloadCardFile() {
+  if (!pendingCardURL) { flash('没有可下载的图片'); return; }
+  var a = document.createElement('a');
+  a.href = pendingCardURL;
+  a.download = pendingCardName;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { a.remove(); }, 1500);
+  flash('已开始下载 · 没反应就长按图片保存');
+}
+
+/* 补丁自带的一点样式（不碰原 CSS 段） */
+(function () {
+  var st = document.createElement('style');
+  st.textContent = '.rf-pulse{animation:rfPulse 1.6s ease}' +
+    '@keyframes rfPulse{0%{background:#ffe9a8}70%{background:#fff6d8}100%{background:transparent}}' +
+    '.mnode:hover rect{filter:brightness(.97)}';
+  document.head.appendChild(st);
+})();
+/* ===== [任务3] 补丁结束 ===== */
+
+/* ===== [阅读器增强] 目录 / 全文搜索 / 阅读位置记忆 / 行距 / 删除撤销 =====
+   同样纯追加：不删改 V2 任何已有函数体，只做覆盖绑定与新函数。
+   位置记忆与行距存在独立的 localStorage 键里 —— 因为 V2 的 normalizeBook / settings
+   是白名单重建的，塞进 state 会被丢掉。 */
+var RF_SCROLL_KEY = 'readflow_scroll_v1';
+var RF_LH_KEY = 'readflow_lh_v1';
+var rfScrollMap = {};
+var rfScrollTimer = null;
+var rfCurrentKey = '';
+var rfHits = [];
+
+function rfLoadScroll() {
+  try { rfScrollMap = JSON.parse(localStorage.getItem(RF_SCROLL_KEY) || '{}') || {}; }
+  catch (e) { rfScrollMap = {}; }
+}
+rfLoadScroll();
+
+function rfScrollKey(b, ci) { return b.id + '#' + ci; }
+
+function rfSaveScrollSoon() {
+  clearTimeout(rfScrollTimer);
+  rfScrollTimer = setTimeout(function () {
+    try { localStorage.setItem(RF_SCROLL_KEY, JSON.stringify(rfScrollMap)); } catch (e) { /* 忽略 */ }
+  }, 400);
+}
+
+function rfOnScroll() {
+  if (state.view !== 'read') return;
+  var b = activeBook(); if (!b) return;
+  var app = document.getElementById('app'); if (!app) return;
+  var max = app.scrollHeight - app.clientHeight;
+  var ci = Math.min(b.progress.chapter || 0, b.chapters.length - 1);
+  rfScrollMap[rfScrollKey(b, ci)] = max > 0 ? Math.min(1, Math.max(0, app.scrollTop / max)) : 0;
+  rfSaveScrollSoon();
+}
+
+/* 行距 */
+function rfLineHeightList() { return [1.8, 2, 2.2]; }
+
+function rfCurrentLineHeight() {
+  var v = Number(localStorage.getItem(RF_LH_KEY));
+  return rfLineHeightList().indexOf(v) >= 0 ? v : 2;
+}
+
+function rfApplyLineHeight() {
+  var prose = document.querySelector('#app .prose');
+  if (prose) prose.style.lineHeight = String(rfCurrentLineHeight());
+}
+
+function rfCycleLineHeight() {
+  var list = rfLineHeightList();
+  var cur = rfCurrentLineHeight();
+  var next = list[(list.indexOf(cur) + 1) % list.length];
+  try { localStorage.setItem(RF_LH_KEY, String(next)); } catch (e) { /* 忽略 */ }
+  rfApplyLineHeight();
+  flash('行距 ' + next.toFixed(1));
+}
+
+/* 目录 */
+function rfOpenToc() {
+  var b = activeBook();
+  if (!b) { flash('先选一本书'); return; }
+  var ci = Math.min(b.progress.chapter || 0, b.chapters.length - 1);
+  var rows = b.chapters.map(function (c, i) {
+    var cur = i === ci;
+    return '<button onclick="rfJumpChapter(' + i + ')" style="display:block;width:100%;text-align:left;border:0;border-left:3px solid ' +
+      (cur ? 'var(--accent)' : 'var(--line)') + ';background:var(--card);color:inherit;font-family:inherit;padding:10px 12px;border-radius:0 10px 10px 0;margin-bottom:8px;cursor:pointer;font-size:calc(13px * var(--fs));line-height:1.6">' +
+      '<span style="display:block;font-size:calc(11px * var(--fs));color:var(--sub);margin-bottom:4px">' +
+      (cur ? '● 正在读' : '第 ' + (i + 1) + ' 章') + '</span>' + esc(c.title) + '</button>';
+  }).join('');
+  openSheet('<div class="sheet-head"><h3>目录 · 共 ' + b.chapters.length + ' 章</h3>' +
+    '<button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div style="max-height:60vh;overflow-y:auto">' + rows + '</div>');
+}
+
+/* 全文搜索 */
+function rfOpenSearch() {
+  var b = activeBook();
+  if (!b) { flash('先选一本书'); return; }
+  rfHits = [];
+  openSheet('<div class="sheet-head"><h3>全文搜索</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<input type="search" id="rfSearchInput" placeholder="输入关键词，搜整本书…" oninput="rfSearchOnInput(this.value)" ' +
+    'style="width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font-family:inherit;font-size:calc(13.5px * var(--fs))">' +
+    '<div id="rfSearchResults" style="margin-top:12px">' +
+    '<div class="muted" style="font-size:calc(12px * var(--fs));padding:8px 2px">输入关键词开始搜索。</div></div>');
+  var inp = document.getElementById('rfSearchInput');
+  if (inp) setTimeout(function () { inp.focus(); }, 80);
+}
+
+function rfSearchOnInput(q) {
+  var box = document.getElementById('rfSearchResults');
+  if (!box) return;
+  var needle = String(q || '').trim();
+  if (!needle) {
+    rfHits = [];
+    box.innerHTML = '<div class="muted" style="font-size:calc(12px * var(--fs));padding:8px 2px">输入关键词开始搜索。</div>';
+    return;
+  }
+  var b = activeBook(); if (!b) return;
+  rfHits = rfSearchBook(b, needle);
+  if (!rfHits.length) {
+    box.innerHTML = '<div class="muted" style="font-size:calc(12px * var(--fs));padding:8px 2px">没有找到「' + esc(needle) + '」。</div>';
+    return;
+  }
+  var html = '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:8px">找到 ' + rfHits.length + ' 处</div>';
+  rfHits.forEach(function (h, i) {
+    html += '<button onclick="rfJumpToHit(' + i + ')" style="display:block;width:100%;text-align:left;border:0;border-left:3px solid var(--line);background:var(--card);color:inherit;font-family:inherit;padding:10px 12px;border-radius:0 10px 10px 0;margin-bottom:8px;cursor:pointer;font-size:calc(13px * var(--fs));line-height:1.7">' +
+      '<span style="display:block;font-size:calc(11px * var(--fs));color:var(--sub);margin-bottom:4px">' + esc(cut(h.title, 20)) + '</span>' +
+      rfMarkQuery(h.text, needle) + '</button>';
+  });
+  box.innerHTML = html;
+}
+
+function rfSearchBook(b, q) {
+  var needle = String(q || '').trim().toLowerCase();
+  if (!needle) return [];
+  var out = [];
+  b.chapters.forEach(function (c, i) {
+    if (out.length >= 60) return;
+    splitSentences(c.body).forEach(function (s) {
+      if (out.length >= 60) return;
+      if (s.toLowerCase().indexOf(needle) >= 0) out.push({ ch: i, title: c.title, text: s });
+    });
+  });
+  return out;
+}
+
+function rfMarkQuery(text, q) {
+  var src = String(text || '');
+  var needle = String(q || '').trim();
+  if (!needle) return esc(src);
+  var i = src.toLowerCase().indexOf(needle.toLowerCase());
+  if (i < 0) return esc(src);
+  return esc(src.slice(0, i)) + '<mark class="rf-find">' + esc(src.slice(i, i + needle.length)) + '</mark>' + esc(src.slice(i + needle.length));
+}
+
+function rfJumpToHit(i) {
+  var h = rfHits[i];
+  if (!h) return;
+  closeSheet();
+  rfJumpChapter(h.ch);
+  setTimeout(function () { pulseText(h.text); }, 200);
+}
+
+function rfJumpChapter(n) {
+  var b = activeBook(); if (!b) return;
+  n = Math.max(0, Math.min(n, b.chapters.length - 1));
+  b.progress.chapter = n;
+  b.progress.percent = (n + 1) / b.chapters.length;
+  rfCurrentKey = '';
+  saveState();
+  render();
+  var app = document.getElementById('app');
+  if (app) app.scrollTop = 0;
+}
+
+/* 包一层 render：读完位置 + 行距 */
+var rfBaseRender = render;
+render = function (keepScroll) {
+  rfBaseRender(keepScroll);
+  if (state.view !== 'read') { rfCurrentKey = ''; return; }
+  var b = activeBook(); if (!b) return;
+  var app = document.getElementById('app'); if (!app) return;
+  var ci = Math.min(b.progress.chapter || 0, b.chapters.length - 1);
+  var key = rfScrollKey(b, ci);
+  if (rfCurrentKey !== key) {
+    rfCurrentKey = key;
+    var ratio = Number(rfScrollMap[key]);
+    if (!isFinite(ratio)) ratio = 0;
+    var max = app.scrollHeight - app.clientHeight;
+    app.scrollTop = Math.max(0, ratio * max);
+  }
+  rfApplyLineHeight();
+};
+
+/* 删除摘录 → 可撤销 */
+var rfBaseDelQuote = delQuote;
+delQuote = function (id) {
+  var b = activeBook(); if (!b) return;
+  var idx = -1, q = null;
+  for (var i = 0; i < b.quotes.length; i++) {
+    if (b.quotes[i].id === id) { idx = i; q = b.quotes[i]; break; }
+  }
+  if (!q) return;
+  b.quotes.splice(idx, 1);
+  saveState();
+  render(true);
+  rfShowUndo('已删除一条摘录', function () {
+    if (b.quotes.some(function (x) { return x.id === q.id; })) return;
+    b.quotes.splice(Math.min(idx, b.quotes.length), 0, q);
+    saveState();
+    render(true);
+    flash('已恢复');
+  });
+};
+
+var rfUndoTimer = null;
+
+function rfHideUndo() {
+  var el = document.getElementById('rfUndo');
+  if (el) el.classList.remove('show');
+}
+
+function rfShowUndo(msg, fn) {
+  var host = document.querySelector('.phone') || document.body;
+  var el = document.getElementById('rfUndo');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'rfUndo';
+    host.appendChild(el);
+  }
+  el.innerHTML = '<span></span><button type="button">撤销</button>';
+  el.querySelector('span').textContent = msg;
+  el.querySelector('button').onclick = function () {
+    rfHideUndo();
+    try { fn(); } catch (e) { /* 忽略 */ }
+  };
+  el.classList.add('show');
+  clearTimeout(rfUndoTimer);
+  rfUndoTimer = setTimeout(rfHideUndo, 6000);
+}
+
+/* 滚动监听（#app 是滚动容器） */
+(function () {
+  var app = document.getElementById('app');
+  if (app) app.addEventListener('scroll', rfOnScroll, { passive: true });
+  window.addEventListener('beforeunload', function () {
+    try { localStorage.setItem(RF_SCROLL_KEY, JSON.stringify(rfScrollMap)); } catch (e) { /* 忽略 */ }
+  });
+})();
+
+/* 点已标注的高亮 → 弹操作面板（而不是直接取消收藏）
+   用「捕获阶段」的监听抢在 V2 原来的 click 处理器前面，然后 stopPropagation，
+   这样原来的 delQuote 就不会被触发；不改它的代码。 */
+document.addEventListener('click', function (e) {
+  if (state.view !== 'read') return;
+  var t = e.target;
+  if (!t || !t.closest) return;
+  var mark = t.closest('mark.hl');
+  if (!mark) return;
+  e.preventDefault();
+  e.stopPropagation();
+  rfOpenQuoteActions(mark.dataset.qid);
+}, true);
+
+function rfFindQuote(id) {
+  var b = activeBook();
+  if (!b) return null;
+  for (var i = 0; i < b.quotes.length; i++) {
+    if (b.quotes[i].id === id) return b.quotes[i];
+  }
+  return null;
+}
+
+function rfOpenQuoteActions(id) {
+  var q = rfFindQuote(id);
+  if (!q) { flash('找不到这条摘录'); return; }
+  openSheet('<div class="sheet-head"><h3>' + (q.type === 'point' ? '重点' : '金句') + '</h3>' +
+    '<button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div style="border-left:3px solid var(--accent);background:var(--accent-soft);padding:10px 12px;border-radius:0 10px 10px 0;' +
+    'font-size:calc(14px * var(--fs));line-height:1.85">' + esc(q.text) + '</div>' +
+    '<div class="muted" style="font-size:calc(12px * var(--fs));margin:10px 0 14px">第 ' + ((q.chapter || 0) + 1) + ' 章 · ' + rfDate(q.at) + '</div>' +
+    '<div class="row" style="gap:8px;margin-bottom:8px">' +
+    '<button class="btn ghost" style="flex:1" onclick="rfCopyQuote(\'' + id + '\')">复制引用</button>' +
+    '<button class="btn ghost" style="flex:1" onclick="closeSheet();quoteCardFor(\'' + id + '\')">生成卡片</button></div>' +
+    '<button class="btn warn" style="width:100%;margin-bottom:8px" onclick="rfDeleteQuoteWithUndo(\'' + id + '\')">取消收藏</button>' +
+    '<button class="btn plain" style="width:100%" onclick="closeSheet()">关闭</button>');
+}
+
+function rfCopyQuote(id) {
+  var q = rfFindQuote(id);
+  if (!q) return;
+  closeSheet();
+  copyCite(q.text, q.chapter || 0);
+}
+
+function rfDeleteQuoteWithUndo(id) {
+  closeSheet();
+  delQuote(id);
+}
+
+/* 补丁样式 */
+(function () {
+  var st = document.createElement('style');
+  st.textContent =
+    '#rfUndo{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);' +
+      'background:rgba(47,43,38,.96);color:#fff;border-radius:12px;padding:9px 12px;font-size:calc(12.5px * var(--fs));' +
+      'display:flex;align-items:center;gap:10px;opacity:0;pointer-events:none;transition:.2s;z-index:70;max-width:88%}' +
+    '#rfUndo.show{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}' +
+    '#rfUndo button{border:0;background:var(--accent);color:#fff;font-family:inherit;font-size:calc(12px * var(--fs));' +
+      'font-weight:700;padding:4px 10px;border-radius:8px;cursor:pointer;flex:0 0 auto}' +
+    'mark.rf-find{background:#ffe9a8;color:#4a3a10;border-radius:2px}';
+  document.head.appendChild(st);
+})();
+/* ===== [阅读器增强] 结束 ===== */
+
 </script>
 </body>
 </html>

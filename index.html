@@ -2543,7 +2543,7 @@ function noteCardMarkup(n){
   const selected = notesUI.selected.has(n.id);
   const hasThought = (n.thought || '').trim();
   return '<div class="note-card ' + (n.type === 'point' ? 'point' : '') + ' ' + (selected ? 'is-selected' : '') + ' ' + (notesUI.batch ? 'note-selectable' : '') + '" onclick="' + (notesUI.batch ? 'toggleNoteSelect' : 'openNoteEditor') + '(\'' + n.id + '\')">' +
-    '<div class="note-kind">' + (n.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(cut(n.bookTitle, 18)) + '</div>' + noteMetaLine(n) +
+    '<div class="note-kind">' + (n.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(cut(n.book || n.bookTitle, 18)) + '</div>' + noteMetaLine(n) +
     '<div class="note-quote">' + (n.type === 'quote' ? '“' + esc(n.text) + '”' : '📌 ' + esc(n.text)) + '</div>' +
     (hasThought ? '<div class="note-thought">' + esc(n.thought) + '</div>' : '<div class="note-thought no-thought">还没有写想法，点开补上…</div>') +
     '<div class="note-meta"><span>' + (n.tags || []).map(t => '#' + esc(t)).join(' ') + '</span><span>' + fmtNoteDate(n.updatedAt || n.at) + '</span></div>' +
@@ -2810,6 +2810,7 @@ function openInboxImport(){
       '<input type="file" id="inboxFile" accept=".txt,.md,.markdown,.json,.csv,text/plain,application/json" style="display:none" onchange="inboxOnFile(this.files[0])">' +
     '</div>' +
     '<div class="field"><label>来源（可选）</label><input type="text" id="inboxSource" placeholder="例如：微信读书《慢读》/ Kindle / 手机备忘录"></div>' +
+    '<div class="field"><label>书名（可选；Kindle 文件会自动读）</label><input type="text" id="inboxBook" placeholder="例如：古董局中局"></div>' +
     '<div class="field"><label>文件内容（也可以直接粘）</label><textarea id="inboxText" rows="7" placeholder="选文件后自动填在这里；也可以自己粘贴"></textarea></div>' +
     '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
     '<button class="btn" style="flex:1.4" onclick="doInboxImport()">解析并收录</button></div>' +
@@ -2877,10 +2878,20 @@ function inboxOnFile(file){
     if(isJSON) text = inboxTextFromJSON(text);
     const src = $('#inboxSource');
     if(src && !src.value.trim()) src.value = String(file.name || '').replace(/\.[^.]+$/, '');
+    const bk = $('#inboxBook');
+    if(bk && !bk.value.trim()) bk.value = guessBookFromName(file.name);
     const ta = $('#inboxText');
     if(ta) ta.value = text;
     inboxRefreshPreview();
   }).catch(() => flash('这个文件读不了，换个格式试试'));
+}
+
+function guessBookFromName(name){
+  return String(name || '')
+    .replace(/\.[A-Za-z0-9]+$/, '')
+    .replace(/[_\-—\s]*(笔记|标注|摘录|划重点|剪贴|clippings|notes?)$/i, '')
+    .replace(/^My\s*Clippings$/i, '')
+    .trim();
 }
 
 function inboxRefreshPreview(){
@@ -2899,6 +2910,7 @@ function doInboxImport(){
   const parsed = parseNotes(raw);
   if(!parsed.length){ flash('没解析出内容，换个文件或格式试试'); return; }
   const srcFallback = /kindle|剪贴|clippings/i.test(source) ? 'kindle' : (/微信|weread/i.test(source) ? 'wechat' : 'file');
+  const bookInput = (($('#inboxBook') && $('#inboxBook').value) || '').trim();
   let added = 0, dup = 0;
   const now = Date.now();
   const seen = new Set();
@@ -2907,7 +2919,7 @@ function doInboxImport(){
     const fp = noteFingerprint(t);
     if(!fp || seen.has(fp) || inboxHas(t)){ dup++; return; }
     seen.add(fp);
-    state.inbox.push(normalizeInboxNote({ id: uid(), text: t, type: 'quote', source, at: now, updatedAt: now, src: it.src || (it.loc ? 'kindle' : srcFallback), book: it.book || '', date: it.date || '', loc: it.loc || '' }));
+    state.inbox.push(normalizeInboxNote({ id: uid(), text: t, type: 'quote', source, at: now, updatedAt: now, src: it.src || (it.loc ? 'kindle' : srcFallback), book: it.book || bookInput, date: it.date || '', loc: it.loc || '' }));
     added++;
   });
   saveState();

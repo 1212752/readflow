@@ -448,7 +448,16 @@ function render(keepScroll = false){
   }
   app.scrollTop = prevScroll;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === state.view));
-  $('#syncBadge').textContent = '仅本机 · 离线';
+  const badge = $('#syncBadge');
+  if(cloudState.loggedIn){
+    badge.textContent = '☁️ 在线同步';
+    badge.style.color = '#2f6d4f';
+    badge.style.background = '#e3efe7';
+  } else {
+    badge.textContent = '仅本机 · 离线';
+    badge.style.color = '#8a8279';
+    badge.style.background = '#efe9dc';
+  }
   if(state.view === 'read' && b && !pushTimer) startPush(b);
 }
 

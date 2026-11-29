@@ -2578,6 +2578,7 @@ function viewNotes(){
   return '<div class="page">' + pageHero('MARGINS & THOUGHTS', '笔记',
     '所有摘录、重点和写下的想法，都在这里排成一条安静的路。',
     '<button class="btn small ghost" onclick="openInboxImport()">导入笔记</button>' +
+    '<button class="btn small ghost" onclick="inboxToBooks()">整理成书</button>' +
     '<button class="btn small ' + (notesUI.batch ? '' : 'ghost') + '" onclick="toggleNotesBatch()">' + (notesUI.batch ? '完成批量' : '批量管理') + '</button>') +
     '<div class="notes-toolbar"><div class="search-box"><span>⌕</span><input id="noteSearch" type="text" placeholder="搜索摘录、想法、书名、标签…" value="' + esc(notesUI.q) + '" oninput="setNoteQuery(this.value)"></div>' +
     '<select id="noteSrcFilter" style="width:auto;max-width:130px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteSrc(this.value)">' +
@@ -2805,6 +2806,41 @@ function guessBookFromName(name){
     .replace(/[_\-—\s]*(笔记|标注|摘录|划重点|剪贴|clippings|notes?)$/i, '')
     .replace(/^My\s*Clippings$/i, '')
     .trim();
+}
+
+function inboxToBooks(){
+  const groups = new Map();
+  (state.inbox || []).forEach(n => {
+    const k = String(n.book || '').trim();
+    if(!k) return;
+    if(!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(n);
+  });
+  if(!groups.size){ flash('收件箱里的笔记还没有书名，导入时填一行书名就能整理'); return; }
+  let made = 0, moved = 0;
+  groups.forEach((notes, title) => {
+    let b = state.books.find(x => x.title === title);
+    const body = notes.map(n => n.text).join('\n\n');
+    if(!b){
+      b = normalizeBook({ title, author: '笔记整理', text: body, quotes: [] });
+      state.books.push(b);
+      made++;
+    }else if(!String(b.text || '').trim() && body){
+      b.text = body;
+      b.chapters = splitChapters(body);
+    }
+    notes.forEach(n => {
+      const exists = (b.quotes || []).some(q => q.text === n.text);
+      if(!exists){
+        b.quotes.push(normalizeQuote({ id: n.id, text: n.text, type: 'quote', chapter: 0, at: n.at, thought: n.thought || '', tags: n.tags || [] }));
+        moved++;
+      }
+      state.inbox = state.inbox.filter(x => x.id !== n.id);
+    });
+  });
+  saveState();
+  render(true);
+  flash('整理成 ' + made + ' 本书，搬进去 ' + moved + ' 条笔记');
 }
 
 function openInboxImport(){

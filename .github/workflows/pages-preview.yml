@@ -1,0 +1,75 @@
+name: 分支预览发布
+
+# 每次有分支更新，就把 main 的内容发布到站点根目录，
+# 并把每条分支的 index.html 发布到 /p/<分支名>/，手机点开就能看。
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 组装站点
+        run: |
+          set -eu
+          git fetch --all --prune --force
+          rm -rf _site
+          mkdir -p _site
+          # 根目录 = main
+          git archive origin/main | tar -x -C _site
+          # 每条分支一个子目录
+          mkdir -p _site/p
+          for ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
+            name="${ref#origin/}"
+            case "$name" in main|HEAD) continue;; esac
+            safe=$(printf '%s' "$name" | tr '/' '-')
+            mkdir -p "_site/p/$safe"
+            if ! git show "origin/$name:index.html" > "_site/p/$safe/index.html" 2>/dev/null; then
+              rmdir "_site/p/$safe"
+            fi
+          done
+          # 预览索引页
+          {
+            echo '<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+            echo '<title>ReadFlow 分支预览</title>'
+            echo '<style>body{font:16px/1.7 system-ui,-apple-system,"Microsoft YaHei";margin:40px auto;max-width:720px;padding:0 20px;color:#243}'
+            echo 'h1{font-size:22px}li{margin:6px 0}a{color:#1a6b46}code{background:#f2f4f2;padding:1px 5px;border-radius:4px}</style>'
+            echo '<h1>ReadFlow 分支预览</h1>'
+            echo '<p>点开任意一条分支，看到的就是那条分支上的 <code>index.html</code>。'
+            echo '主站（main）：<a href="../">这里</a></p><ul>'
+            for d in _site/p/*/; do
+              [ -d "$d" ] || continue
+              b=$(basename "$d")
+              echo "<li><a href=\"p/$b/\">$b</a></li>"
+            done
+            echo '</ul></html>'
+          } > _site/p/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

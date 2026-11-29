@@ -2686,8 +2686,16 @@ function inboxHas(text){
 function parseNotes(text){
   const raw = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const out = [];
+  const stripMeta = (v) => {
+    let x = String(v || '');
+    x = x.replace(/^【\d+】\s*/, '').replace(/^[-–—·•*>\s]+/, '');
+    x = x.replace(/^您在位置[\s\S]{0,160}?\d{1,2}:\d{2}:\d{2}\s*/, '');
+    x = x.replace(/^位置\s*#[\s\S]{0,80}?\d{1,2}:\d{2}:\d{2}\s*/, '');
+    x = x.replace(/^(添加于|Added on)\s*[^|｜]{0,60}[|｜]?\s*/, '');
+    return x;
+  };
   const push = (t) => {
-    const v = String(t || '').replace(/\s+/g, ' ').trim();
+    const v = stripMeta(t).replace(/\s+/g, ' ').trim();
     if(v.length < 2) return;
     if(/^(位置|页码|page|location|时间|阅读时间|====|----)/i.test(v)) return;
     out.push(v);

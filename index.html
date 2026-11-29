@@ -186,6 +186,7 @@
   .switch input:checked + i{background:var(--accent)}
   .switch input:checked + i:before{transform:translateX(19px)}
 </style>
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 </head>
 <body>
 <div class="phone" id="phone">
@@ -233,6 +234,17 @@
    ========================================================= */
 
 const DB_KEY = 'readflow_v1';
+
+/* =========================================================
+   云同步配置（腾讯云开发 CloudBase）
+   1. 在控制台创建环境后，把环境 ID 填到 CLOUD_ENV
+   2. 数据库建集合 books，权限选「仅创建者可读写」
+   3. 登录授权里开启「手机号验证码登录」
+   ========================================================= */
+const CLOUD_ENV = 'readflow-d3gkc76c9c6f43e03';   // 腾讯云开发环境 ID
+const CLOUD_COLLECTION = 'books';
+const DEVICE_KEY = 'readflow_device_v1';
+
 const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1037,6 +1049,7 @@ function saveOCR(){
 /* ---------- 同步 ---------- */
 function viewSync(){
   return '<h2>多端同步</h2>' +
+    viewCloudCard() +
     '<div class="card"><div class="between"><div><div style="font-weight:700;font-size:14px">本机数据</div>' +
     '<div class="muted" style="font-size:12px;margin-top:4px">' + state.books.length + ' 本书 · ' + totalQuotes() + ' 条摘录</div></div>' +
     '<span class="pill ok">离线可用</span></div></div>' +
@@ -1058,6 +1071,144 @@ function viewSync(){
 }
 
 function totalQuotes(){ return state.books.reduce((n, b) => n + b.quotes.length, 0); }
+
+/* =========================================================
+   云同步（腾讯云开发 CloudBase + pgdoc 文档数据库）
+   - 匿名登录（短信登录通过后只需替换 cloudLogin 内部实现）
+   - 按 owner（用户 uid）隔离数据
+   - 冲突：整本书 + 单条笔记都按时间戳取新（LWW）
+   ========================================================= */
+let tcbApp = null, tcbAuth = null, tcbDb = null;
+const cloudState = { loggedIn: false, status: '未连接', uid: '', lastSync: 0, busy: false };
+
+function cloudConfigured(){
+  return !!CLOUD_ENV && typeof cloudbase !== 'undefined';
+}
+
+function cloudInit(){
+  if(!cloudConfigured()) return null;
+  if(!tcbApp){
+    tcbApp = cloudbase.init({ env: CLOUD_ENV });
+    tcbAuth = tcbApp.auth();
+    tcbDb = tcbApp.database();
+  }
+  return tcbApp;
+}
+
+async function cloudLogin(){
+  const app = cloudInit();
+  if(!app){ flash('云同步未配置：SDK 未加载'); return false; }
+  try{
+    cloudState.status = '登录中…';
+    render(true);
+    let loginState = null;
+    try{ loginState = await tcbAuth.getLoginState(); }catch(e){}
+    if(!loginState){
+      await tcbAuth.signInAnonymously();
+      try{ loginState = await tcbAuth.getLoginState(); }catch(e){}
+    }
+    let user = null;
+    try{ user = await tcbAuth.getCurrentUser(); }catch(e){}
+    if(!user && loginState && loginState.user) user = loginState.user;
+    cloudState.uid = (user && (user.uid || user.id || user.openid)) || '';
+    cloudState.loggedIn = true;
+    cloudState.status = '已连接' + (cloudState.uid ? ' · ' + String(cloudState.uid).slice(0, 8) : '');
+    saveState();
+    render(true);
+    return true;
+  }catch(e){
+    cloudState.loggedIn = false;
+    cloudState.status = '登录失败';
+    flash('登录失败：' + ((e && e.message) || e));
+    render(true);
+    return false;
+  }
+}
+
+function bookTime(b){
+  const qs = (b.quotes || []).map(q => q.at || 0);
+  return b.updatedAt || (qs.length ? Math.max.apply(null, qs) : 0);
+}
+
+async function cloudPull(){
+  const col = tcbDb.collection(CLOUD_COLLECTION);
+  const res = await col.where({ owner: cloudState.uid }).limit(100).get();
+  return (res && res.data) || [];
+}
+
+async function cloudPushBook(b){
+  const col = tcbDb.collection(CLOUD_COLLECTION);
+  const doc = { _id: b.id, owner: cloudState.uid, payload: b, updatedAt: bookTime(b) };
+  try{
+    await col.doc(b.id).set({ data: doc });
+  }catch(e){
+    await col.add({ data: doc });
+  }
+}
+
+function mergeCloudBooks(local, remote){
+  const map = new Map();
+  local.forEach(b => map.set(b.id, b));
+  for(const r of remote){
+    const rb = r && (r.payload || r);
+    if(!rb || !rb.id) continue;
+    const cur = map.get(rb.id);
+    if(!cur){ map.set(rb.id, rb); continue; }
+    const newer = bookTime(rb) >= bookTime(cur) ? rb : cur;
+    const older = newer === rb ? cur : rb;
+    const qmap = new Map();
+    for(const q of [].concat(older.quotes || [], newer.quotes || [])){
+      const prev = qmap.get(q.id);
+      if(!prev || (q.at || 0) > (prev.at || 0)) qmap.set(q.id, q);
+    }
+    map.set(rb.id, Object.assign({}, newer, { quotes: Array.from(qmap.values()) }));
+  }
+  return Array.from(map.values());
+}
+
+async function cloudSync(){
+  if(cloudState.busy) return;
+  if(!cloudState.loggedIn){
+    const ok = await cloudLogin();
+    if(!ok) return;
+  }
+  cloudState.busy = true;
+  try{
+    cloudState.status = '同步中…';
+    render(true);
+    const remote = await cloudPull();
+    const remoteBooks = remote.map(d => d && d.payload).filter(b => b && b.id);
+    state.books = mergeCloudBooks(state.books, remoteBooks);
+    saveState();
+    for(const b of state.books){ await cloudPushBook(b); }
+    cloudState.lastSync = Date.now();
+    cloudState.status = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    flash('同步完成');
+  }catch(e){
+    cloudState.status = '同步失败';
+    flash('同步失败：' + ((e && e.message) || e));
+  }finally{
+    cloudState.busy = false;
+    render(true);
+  }
+}
+
+function viewCloudCard(){
+  if(!cloudConfigured()){
+    return '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:8px">☁️ 云同步</div>' +
+      '<div class="muted" style="font-size:12px;line-height:1.9">SDK 未加载或未配置环境 ID。' +
+      '请确认网络能访问 <code>static.cloudbase.net</code>，且顶部 <code>CLOUD_ENV</code> 已填写。</div></div>';
+  }
+  if(!cloudState.loggedIn){
+    return '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:8px">☁️ 云同步 · 未连接</div>' +
+      '<div class="muted" style="font-size:12px;line-height:1.9;margin-bottom:12px">连接后，本机的书与摘录自动同步到云端，手机和电脑共用一份数据。</div>' +
+      '<button class="btn" style="width:100%" onclick="cloudLogin()">匿名登录并连接</button></div>';
+  }
+  return '<div class="card"><div class="between"><div><div style="font-weight:700;font-size:13.5px">☁️ 云同步 · 已连接</div>' +
+    '<div class="muted" style="font-size:12px;margin-top:4px">' + esc(cloudState.status) + '</div></div>' +
+    '<span class="pill ok">在线</span></div>' +
+    '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="cloudSync()">立即同步</button></div></div>';
+}
 
 /* SyncAdapter 预留 */
 const SyncAdapter = {

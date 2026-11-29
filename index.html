@@ -242,6 +242,8 @@ const DB_KEY = 'readflow_v1';
    3. 登录授权里开启「手机号验证码登录」
    ========================================================= */
 const CLOUD_ENV = 'readflow-d3gkc76c9c6f43e03';   // 腾讯云开发环境 ID
+const CLOUD_REGION = 'ap-shanghai';
+const CLOUD_ACCESS_KEY = 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjAxY2YzYmIzLWRiMTktNDVhZS1hNGU3LWQyZTk4Y2UwYzg0NSJ9.eyJpc3MiOiJodHRwczovL3JlYWRmbG93LWQzZ2tjNzZjOWM2ZjQzZTAzLmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJyZWFkZmxvdy1kM2drYzc2YzljNmY0M2UwMyIsImV4cCI6NDA5OTYyMTU3OSwiaWF0IjoxNzk1OTM4Mzc5LCJub25jZSI6IjV4VUY4Y1NnUkVLcTc2Vi1ONk9mNnciLCJhdF9oYXNoIjoiNXhVRjhjU2dSRUtxNzZWLU42T2Y2dyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJyZWFkZmxvdy1kM2drYzc2YzljNmY0M2UwMyIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.qUo4-fM1TaktwFIkT0xhQW3jfQultimwY5owKIC4Qtq6vzOdN2c5YNzBcq3MlawAtAcmhCuq3xbdeKUtCRvUrul2WbRma_l1eWwLkEkOOKqNAt3H3TjFTKTpg-8aqH9Z4pOM1oNcjTZMHY4GuBb52NA6hSJVjeeqABmmoVpDDiD4W8Rc_sBvw9bNFE1NqRSv2bInQb3817lBDnJXD_tN95xWeqSU04jh6XbgBAownnjZX-zQ8b_QAqaEuvT7RsgbTCvt38bjVmhqqM5ajndlbUR1Gb8U0eDU_6mi2cYQ9yhFRIdbIeI_BZUlE6dLD3P_3HEnevvJiOllNRvsSjZl1w';
 const CLOUD_COLLECTION = 'books';
 const DEVICE_KEY = 'readflow_device_v1';
 
@@ -1088,8 +1090,13 @@ function cloudConfigured(){
 function cloudInit(){
   if(!cloudConfigured()) return null;
   if(!tcbApp){
-    tcbApp = cloudbase.init({ env: CLOUD_ENV });
-    tcbAuth = tcbApp.auth();
+    tcbApp = cloudbase.init({
+      env: CLOUD_ENV,
+      region: CLOUD_REGION,
+      accessKey: CLOUD_ACCESS_KEY,
+      auth: { detectSessionInUrl: true }
+    });
+    tcbAuth = (typeof tcbApp.auth === 'function') ? tcbApp.auth() : tcbApp.auth;
     tcbDb = tcbApp.database();
   }
   return tcbApp;
@@ -1098,21 +1105,29 @@ function cloudInit(){
 async function cloudLogin(){
   const app = cloudInit();
   if(!app){ flash('云同步未配置：SDK 未加载'); return false; }
+  const phoneEl = $('#cloudPhone');
+  const passEl = $('#cloudPass');
+  const phone = (phoneEl && phoneEl.value || '').trim();
+  const password = (passEl && passEl.value || '').trim();
+  if(!phone || !password){ flash('请输入手机号和密码'); return false; }
   try{
     cloudState.status = '登录中…';
     render(true);
-    let loginState = null;
-    try{ loginState = await tcbAuth.getLoginState(); }catch(e){}
-    if(!loginState){
-      await tcbAuth.signInAnonymously();
-      try{ loginState = await tcbAuth.getLoginState(); }catch(e){}
+    const res = await tcbAuth.signInWithPassword({ phone: phone, password: password });
+    if(res && res.error){
+      throw new Error(res.error.message || String(res.error) || '登录失败');
     }
-    let user = null;
-    try{ user = await tcbAuth.getCurrentUser(); }catch(e){}
-    if(!user && loginState && loginState.user) user = loginState.user;
-    cloudState.uid = (user && (user.uid || user.id || user.openid)) || '';
+    let uid = '';
+    try{
+      const u = await tcbAuth.getUser();
+      const user = u && u.data && u.data.user;
+      uid = user && (user.id || user.uid || user.phone);
+    }catch(e){}
+    if(!uid && res && res.data && res.data.user) uid = res.data.user.id;
+    cloudState.uid = uid || phone;
+    cloudState.phone = phone;
     cloudState.loggedIn = true;
-    cloudState.status = '已连接' + (cloudState.uid ? ' · ' + String(cloudState.uid).slice(0, 8) : '');
+    cloudState.status = '已连接 · ' + phone.slice(-4);
     saveState();
     render(true);
     return true;
@@ -1123,6 +1138,15 @@ async function cloudLogin(){
     render(true);
     return false;
   }
+}
+
+async function cloudLogout(){
+  try{ if(tcbAuth) await tcbAuth.signOut(); }catch(e){}
+  cloudState.loggedIn = false;
+  cloudState.uid = '';
+  cloudState.phone = '';
+  cloudState.status = '未连接';
+  render(true);
 }
 
 function bookTime(b){
@@ -1196,18 +1220,21 @@ async function cloudSync(){
 function viewCloudCard(){
   if(!cloudConfigured()){
     return '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:8px">☁️ 云同步</div>' +
-      '<div class="muted" style="font-size:12px;line-height:1.9">SDK 未加载或未配置环境 ID。' +
-      '请确认网络能访问 <code>static.cloudbase.net</code>，且顶部 <code>CLOUD_ENV</code> 已填写。</div></div>';
+      '<div class="muted" style="font-size:12px;line-height:1.9">SDK 未加载或未配置。' +
+      '请确认网络能访问 <code>static.cloudbase.net</code>。</div></div>';
   }
   if(!cloudState.loggedIn){
-    return '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:8px">☁️ 云同步 · 未连接</div>' +
-      '<div class="muted" style="font-size:12px;line-height:1.9;margin-bottom:12px">连接后，本机的书与摘录自动同步到云端，手机和电脑共用一份数据。</div>' +
-      '<button class="btn" style="width:100%" onclick="cloudLogin()">匿名登录并连接</button></div>';
+    return '<div class="card"><div style="font-weight:700;font-size:13.5px;margin-bottom:10px">☁️ 云同步 · 登录</div>' +
+      '<div class="field"><label>手机号</label><input type="tel" id="cloudPhone" placeholder="11 位手机号"></div>' +
+      '<div class="field"><label>密码</label><input type="password" id="cloudPass" placeholder="密码"></div>' +
+      '<button class="btn" style="width:100%" onclick="cloudLogin()">登录并同步</button>' +
+      '<div class="muted" style="font-size:11px;margin-top:10px;line-height:1.8">账号需先在腾讯云开发控制台「身份认证 → 用户管理」创建。<br>三台设备用同一个手机号登录，数据就会同步。</div></div>';
   }
   return '<div class="card"><div class="between"><div><div style="font-weight:700;font-size:13.5px">☁️ 云同步 · 已连接</div>' +
     '<div class="muted" style="font-size:12px;margin-top:4px">' + esc(cloudState.status) + '</div></div>' +
     '<span class="pill ok">在线</span></div>' +
-    '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="cloudSync()">立即同步</button></div></div>';
+    '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="cloudSync()">立即同步</button>' +
+    '<button class="btn plain" style="flex:1" onclick="cloudLogout()">退出</button></div></div>';
 }
 
 /* SyncAdapter 预留 */

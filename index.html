@@ -446,6 +446,113 @@
     .phone{grid-template-columns:238px minmax(0,1fr);}
     .notes-batchbar{left:256px; right:50px;}
   }
+  /* =========================================================
+     统计 V2：六个深页式模块
+     ========================================================= */
+  .stats-grid .stat-card.half{grid-column:auto;}
+  .stats-grid .stat-card.full{grid-column:1/-1;}
+  .stat-card-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:12px;}
+  .stat-title{display:flex; align-items:flex-start; gap:8px; min-width:0;}
+  .stat-title > div{min-width:0;}
+  .stat-icon{width:28px; height:28px; border-radius:9px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center; font-size:calc(15px * var(--fs)); flex:0 0 auto;}
+  .stat-title h3{margin:0; font-family:var(--serif); font-size:calc(15px * var(--fs)); line-height:1.3;}
+  .stat-title .sub{margin:3px 0 0; font-size:calc(9.5px * var(--fs)); line-height:1.5;}
+  .stat-head-right{display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; flex:0 0 auto;}
+  .stat-badge{font-size:calc(8.5px * var(--fs)); color:var(--sub); background:var(--surface-soft, var(--accent-soft)); border:1px solid var(--line); border-radius:99px; padding:3px 7px; white-space:nowrap;}
+  .stat-gear{width:25px; height:25px; border:1px solid var(--line); border-radius:50%; background:var(--card); color:var(--sub); font-size:calc(12px * var(--fs)); line-height:1; cursor:pointer;}
+  .stat-gear:hover{color:var(--accent); border-color:var(--accent); background:var(--accent-soft);}
+  .stat-tabs{display:flex; gap:2px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft, var(--accent-soft));}
+  .stat-tab{border:0; background:transparent; color:var(--sub); font-size:calc(9px * var(--fs)); padding:4px 6px; border-radius:5px; cursor:pointer;}
+  .stat-tab.active{background:var(--card); color:var(--accent); box-shadow:0 2px 6px rgba(20,50,100,.08); font-weight:700;}
+  .stat-chart-head{display:flex; justify-content:space-between; align-items:center; gap:10px; color:var(--sub); font-size:calc(9.5px * var(--fs)); margin:4px 0 4px;}
+  .stat-chart-head span:last-child{font-family:var(--serif); color:var(--ink); font-size:calc(12px * var(--fs));}
+  .stat-bars{display:flex; align-items:flex-end; gap:3px; height:126px; overflow-x:auto; padding:7px 2px 0; scrollbar-width:thin;}
+  .stat-bar{flex:1; min-width:16px; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px; border:0; background:transparent; padding:0; cursor:pointer;}
+  .stat-bar i{display:block; width:min(17px, 72%); min-height:3px; height:3%; border-radius:3px 3px 0 0; background:color-mix(in srgb, var(--accent) 22%, var(--accent-soft)); transition:background .18s, height .18s;}
+  .stat-bar:hover i, .stat-bar.active i{background:var(--accent);}
+  .stat-bar span{font-size:calc(7.5px * var(--fs)); color:var(--sub); line-height:1.1; white-space:nowrap; transform:rotate(-25deg); transform-origin:center; height:15px;}
+  .stat-period-detail{margin-top:11px; padding-top:9px; border-top:1px dashed var(--line);}
+  .stat-period-kpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin-bottom:8px;}
+  .stat-period-kpis span{display:flex; flex-direction:column; gap:1px; padding:6px 5px; border-radius:7px; background:var(--accent-soft); color:var(--sub); font-size:calc(8.5px * var(--fs));}
+  .stat-period-kpis b{font-family:var(--serif); color:var(--ink); font-size:calc(12px * var(--fs)); font-weight:600;}
+  .stat-quote-list{display:flex; flex-direction:column; gap:5px;}
+  .stat-quote{display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:calc(10px * var(--fs)); line-height:1.5; color:var(--ink);}
+  .stat-quote span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .stat-quote em{flex:none; color:var(--sub); font-style:normal; font-size:calc(8.5px * var(--fs));}
+  .empty-stat{padding:22px 8px; text-align:center; line-height:1.8;}
+
+  .heat-wrap{display:flex; gap:7px; margin-top:5px;}
+  .heat-weekdays{display:grid; grid-template-rows:repeat(7,12px); gap:3px; flex:0 0 12px; color:var(--sub); font-size:calc(7.5px * var(--fs)); line-height:12px; text-align:center;}
+  .heat-scroll{flex:1; min-width:0; overflow-x:auto; padding-bottom:2px; scrollbar-width:thin;}
+  .heat-months{display:flex; gap:3px; height:11px; margin-bottom:3px; min-width:max-content; color:var(--sub); font-size:calc(7px * var(--fs)); line-height:11px;}
+  .heat-months span{flex:0 0 12px; width:12px; white-space:nowrap; overflow:visible;}
+  .heat-calendar{display:grid; grid-auto-flow:column; grid-template-rows:repeat(7,12px); grid-auto-columns:12px; gap:3px; min-width:max-content;}
+  .heat-cell{width:12px; height:12px; padding:0; border:0; border-radius:3px; background:var(--accent-soft); cursor:pointer; transition:transform .14s, background .14s;}
+  .heat-cell:hover{transform:scale(1.25);}
+  .heat-cell.l1{background:color-mix(in srgb, var(--accent) 22%, var(--accent-soft));}
+  .heat-cell.l2{background:color-mix(in srgb, var(--accent) 40%, var(--accent-soft));}
+  .heat-cell.l3{background:color-mix(in srgb, var(--accent) 65%, var(--accent-soft));}
+  .heat-cell.l4{background:var(--accent);}
+  .heat-cell.is-out{background:transparent; border:1px dashed var(--line); opacity:.45; cursor:default;}
+  .heat-foot{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; color:var(--sub); font-size:calc(8.5px * var(--fs));}
+  .heat-legend{display:inline-flex; align-items:center; gap:3px; white-space:nowrap;}
+  .heat-legend i{width:9px; height:9px; border-radius:2px; background:var(--accent-soft); display:inline-block;}
+  .heat-legend i.l1{background:color-mix(in srgb, var(--accent) 22%, var(--accent-soft));}
+  .heat-legend i.l2{background:color-mix(in srgb, var(--accent) 40%, var(--accent-soft));}
+  .heat-legend i.l3{background:color-mix(in srgb, var(--accent) 65%, var(--accent-soft));}
+  .heat-legend i.l4{background:var(--accent);}
+
+  .genre-wrap{display:flex; align-items:center; gap:18px; padding:2px 0 2px;}
+  .genre-donut{width:108px; height:108px; border-radius:50%; flex:0 0 108px; position:relative; display:grid; place-items:center;}
+  .genre-donut::after{content:""; position:absolute; inset:22px; border-radius:50%; background:var(--card);}
+  .genre-donut span{position:relative; z-index:1; text-align:center; font-family:var(--serif); font-size:calc(12px * var(--fs)); line-height:1.25; max-width:58px;}
+  .genre-legend{display:flex; flex-direction:column; gap:6px; min-width:0; flex:1;}
+  .genre-legend span{display:flex; align-items:center; gap:5px; color:var(--sub); font-size:calc(9px * var(--fs)); min-width:0;}
+  .genre-legend i{width:8px; height:8px; border-radius:50%; flex:0 0 8px;}
+  .genre-legend b{margin-left:auto; color:var(--ink); font-weight:600; font-size:calc(8.5px * var(--fs)); white-space:nowrap;}
+
+  .time-bars{display:flex; align-items:flex-end; gap:4px; height:130px; padding-top:10px;}
+  .time-bar{flex:1; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px; min-width:0;}
+  .time-bar i{display:block; width:min(24px, 72%); min-height:3px; border-radius:4px 4px 0 0; transition:height .18s;}
+  .time-value{font-size:calc(7px * var(--fs)); color:var(--sub); white-space:nowrap; min-height:9px;}
+  .time-label{font-size:calc(8px * var(--fs)); color:var(--sub); white-space:nowrap;}
+  .stat-insight{margin-top:12px; padding:8px 9px; border-radius:8px; background:var(--accent-soft); color:var(--ink); font-size:calc(9.5px * var(--fs)); line-height:1.6;}
+  .stat-insight b{color:var(--accent);}
+
+  .thought-kpis{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:10px;}
+  .thought-kpis span{display:flex; flex-direction:column; gap:2px; padding:8px 9px; border-radius:8px; background:var(--accent-soft); color:var(--sub); font-size:calc(8.5px * var(--fs));}
+  .thought-kpis b{font-family:var(--serif); color:var(--accent); font-size:calc(18px * var(--fs)); line-height:1.1;}
+  .thought-longest{padding:9px 10px; border-left:2px solid var(--accent); background:var(--accent-soft); border-radius:0 7px 7px 0; color:var(--ink); font-family:var(--serif); font-size:calc(11px * var(--fs)); line-height:1.65; margin-bottom:9px;}
+  .thought-longest em{display:block; margin-top:3px; color:var(--sub); font-family:var(--sans); font-size:calc(8.5px * var(--fs)); font-style:normal;}
+  .stat-subhead{font-size:calc(8.5px * var(--fs)); color:var(--sub); letter-spacing:.4px; margin:9px 0 5px; font-weight:600;}
+  .day-stat-kpis{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:10px;}
+  .day-stat-kpis span{display:flex; flex-direction:column; gap:2px; padding:8px; border-radius:8px; background:var(--accent-soft); color:var(--sub); font-size:calc(8.5px * var(--fs));}
+  .day-stat-kpis b{font-family:var(--serif); color:var(--ink); font-size:calc(14px * var(--fs));}
+
+  .stat-manage-list{display:flex; flex-direction:column; gap:2px;}
+  .stat-manage-row{display:flex; align-items:center; gap:6px; padding:8px 0; border-bottom:1px solid var(--line);}
+  .stat-manage-row:last-child{border-bottom:0;}
+  .stat-manage-name{flex:1; min-width:0; font-size:calc(11px * var(--fs)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .stat-manage-row.is-hidden{opacity:.65;}
+  .stat-manage-row .switch{flex:0 0 auto; width:37px; height:22px;}
+  .stat-manage-row .switch i:before{width:16px; height:16px;}
+  .stat-manage-row .switch.active i:before{transform:translateX(15px);}
+  .stat-manage-row .switch.active i{background:var(--accent);}
+  .icon-mini{width:25px; height:25px; border:1px solid var(--line); background:var(--card); color:var(--sub); border-radius:6px; font-size:calc(11px * var(--fs)); line-height:1; cursor:pointer;}
+  .icon-mini:disabled{opacity:.25;}
+  .cover-toggle{display:flex; align-items:center; gap:7px; font-size:calc(11px * var(--fs)); color:var(--ink); cursor:pointer;}
+  .cover-toggle input{accent-color:var(--accent);}
+
+  @media (max-width:899px){
+    .stats-grid .stat-card.half, .stats-grid .stat-card.full{grid-column:auto;}
+    .stat-card-head{gap:7px;}
+    .stat-tabs{flex-wrap:wrap; justify-content:flex-end;}
+    .stat-title h3{font-size:calc(14px * var(--fs));}
+    .stat-bars{height:112px;}
+    .genre-wrap{gap:12px;}
+    .genre-donut{width:92px; height:92px; flex-basis:92px;}
+    .genre-donut::after{inset:20px;}
+  }
 </style>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 </head>
@@ -522,6 +629,64 @@ const FONT_PRESETS = [
 const COVER_LABELS = ['深海', '纸间', '星图', '潮汐', '远山', '折页'];
 const STATUS_LABELS = { reading: '在读', wish: '想读', done: '已读' };
 
+const STAT_MODULE_DEFS = [
+  { id: 'reading-heatmap', label: '阅读时间热力图', desc: '每一次翻开书，都会留下微光' },
+  { id: 'excerpt-heatmap', label: '摘录数量热力图', desc: '看见自己摘录的节奏' },
+  { id: 'reading-stats', label: '阅读统计', desc: '按日、周、月、年查看书籍与摘录' },
+  { id: 'genre-stats', label: '书籍类型', desc: '你的阅读，偏向哪些方向' },
+  { id: 'time-stats', label: '阅读时段', desc: '一天之中，你最爱在何时翻开书' },
+  { id: 'thought-stats', label: '想法统计', desc: '那些被认真想过的时刻' }
+];
+const STAT_MODULE_DEFAULTS = {
+  'reading-heatmap': { width: 'full', rangeDays: 365 },
+  'excerpt-heatmap': { width: 'full', rangeDays: 365 },
+  'reading-stats': { width: 'full', defaultRange: 'week' },
+  'genre-stats': { width: 'half', genreMetric: 'books' },
+  'time-stats': { width: 'half', timeMetric: 'minutes' },
+  'thought-stats': { width: 'full', showRanking: true }
+};
+const STAT_MODULE_IDS = STAT_MODULE_DEFS.map(m => m.id);
+
+function defaultStatModuleConfig(){
+  return STAT_MODULE_IDS.reduce((acc, id) => {
+    acc[id] = Object.assign({}, STAT_MODULE_DEFAULTS[id]);
+    return acc;
+  }, {});
+}
+
+function normalizeStatModuleConfig(raw){
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = defaultStatModuleConfig();
+  STAT_MODULE_IDS.forEach(id => {
+    const base = Object.assign({}, STAT_MODULE_DEFAULTS[id], src[id] || {});
+    out[id] = {
+      title: String(base.title || '').trim().slice(0, 40),
+      subtitle: String(base.subtitle || '').trim().slice(0, 80),
+      width: base.width === 'half' ? 'half' : 'full',
+      rangeDays: [90, 182, 365].includes(Number(base.rangeDays)) ? Number(base.rangeDays) : 365,
+      defaultRange: ['day', 'week', 'month', 'year', 'all'].includes(base.defaultRange) ? base.defaultRange : 'week',
+      genreMetric: ['books', 'excerpts', 'minutes'].includes(base.genreMetric) ? base.genreMetric : 'books',
+      timeMetric: ['minutes', 'notes'].includes(base.timeMetric) ? base.timeMetric : 'minutes',
+      showRanking: base.showRanking !== false
+    };
+  });
+  return out;
+}
+
+function normalizeStatsModules(raw){
+  if(!Array.isArray(raw)) return STAT_MODULE_IDS.slice();
+  return [...new Set(raw.filter(id => STAT_MODULE_IDS.includes(id)))];
+}
+
+function getStatConfig(id){
+  const config = normalizeStatModuleConfig(state.settings.statModuleConfig);
+  const def = STAT_MODULE_DEFS.find(m => m.id === id);
+  const out = Object.assign({}, STAT_MODULE_DEFAULTS[id], config[id] || {});
+  out.title = out.title || def?.label || '统计';
+  out.subtitle = out.subtitle || def?.desc || '';
+  return out;
+}
+
 function defaultSettings(){
   return {
     dailyQuote: true,
@@ -529,7 +694,9 @@ function defaultSettings(){
     pushSeconds: 90,
     theme: 'green',
     fontPx: FONT_DEFAULT,
-    reduceMotion: false
+    reduceMotion: false,
+    statsModules: STAT_MODULE_IDS.slice(),
+    statModuleConfig: defaultStatModuleConfig()
   };
 }
 
@@ -545,12 +712,14 @@ function defaultState(){
     mindMode: 'auto',
     lastDailyDate: '',
     statsRange: '90',
+    readingSessions: [],
     events: []
   };
 }
 
 let state = loadState();
 let pushTimer = null;
+let readingSession = null;
 
 function normalizeFontPx(value){
   const n = Number(value);
@@ -602,9 +771,22 @@ function normalizeBook(b){
       percent: Math.min(1, Math.max(0, Number(src.progress?.percent) || 0))
     },
     status: ['reading', 'wish', 'done'].includes(src.status) ? src.status : 'reading',
+    genre: String(src.genre || '未分类').trim().slice(0, 24) || '未分类',
     cover: normalizeCover(src.cover, src.title),
     quotes: (Array.isArray(src.quotes) ? src.quotes : []).map(normalizeQuote).filter(Boolean),
     createdAt: Number(src.createdAt) || Date.now()
+  };
+}
+
+function normalizeReadingSession(s){
+  const src = s && typeof s === 'object' ? s : {};
+  const start = Number(src.start);
+  if(!Number.isFinite(start) || start <= 0) return null;
+  return {
+    id: src.id || uid(),
+    bookId: String(src.bookId || ''),
+    start,
+    seconds: Math.min(86400, Math.max(1, Number(src.seconds) || 0))
   };
 }
 
@@ -614,6 +796,11 @@ function normalizeState(raw){
   const settings = Object.assign({}, base.settings, p.settings || {});
   const custom = Array.isArray(p.customSentences) ? p.customSentences : [];
   const books = (Array.isArray(p.books) ? p.books : []).map(normalizeBook);
+  const sessions = (Array.isArray(p.readingSessions) ? p.readingSessions : [])
+    .map(normalizeReadingSession)
+    .filter(Boolean)
+    .sort((a, b) => a.start - b.start)
+    .slice(-2000);
   return {
     ...base,
     books,
@@ -624,7 +811,9 @@ function normalizeState(raw){
       pushSeconds: [60, 90, 120, 180].includes(Number(settings.pushSeconds)) ? Number(settings.pushSeconds) : 90,
       theme: ['green', 'blue', 'paper'].includes(settings.theme) ? settings.theme : 'green',
       fontPx: normalizeFontPx(settings.fontPx),
-      reduceMotion: Boolean(settings.reduceMotion)
+      reduceMotion: Boolean(settings.reduceMotion),
+      statsModules: normalizeStatsModules(settings.statsModules),
+      statModuleConfig: normalizeStatModuleConfig(settings.statModuleConfig)
     },
     customSentences: [...new Set(custom.map(s => String(s).trim()).filter(Boolean))].slice(0, 200),
     dailyPick: p.dailyPick && p.dailyPick.date && p.dailyPick.text ? {
@@ -633,6 +822,7 @@ function normalizeState(raw){
       from: String(p.dailyPick.from || '句子库')
     } : null,
     mindMode: ['auto', 'mine', 'all'].includes(p.mindMode) ? p.mindMode : 'auto',
+    readingSessions: sessions,
     statsRange: ['30', '90', 'all'].includes(p.statsRange) ? p.statsRange : '90',
     events: Array.isArray(p.events) ? p.events.slice(-800) : [],
     schema: SCHEMA_VERSION
@@ -647,10 +837,7 @@ function loadState(){
       if(parsed && Array.isArray(parsed.books)) return normalizeState(parsed);
     }
   }catch(e){ console.warn('读取本地数据失败', e); }
-  const s = defaultState();
-  s.books.push(demoBook());
-  s.activeBookId = s.books[0].id;
-  return normalizeState(s);
+  return makeDemoState();
 }
 
 function applySettings(){
@@ -703,6 +890,7 @@ function demoBook(){
     id: uid(),
     title: '慢读：把书读成一棵树',
     author: '示例书 · ReadFlow',
+    genre: '阅读方法',
     text,
     chapters,
     progress: { chapter: 0, scroll: 0, percent: 0 },
@@ -731,6 +919,23 @@ function demoBook(){
     ],
     createdAt: Date.now()
   };
+}
+
+function makeDemoState(){
+  const s = defaultState();
+  const book = demoBook();
+  s.books.push(book);
+  s.activeBookId = book.id;
+  const now = new Date();
+  const twoDaysAgo = new Date(now); twoDaysAgo.setDate(twoDaysAgo.getDate() - 2); twoDaysAgo.setHours(9, 30, 0, 0);
+  const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1); yesterday.setHours(21, 10, 0, 0);
+  const earlierToday = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  s.readingSessions = [
+    { id: uid(), bookId: book.id, start: twoDaysAgo.getTime(), seconds: 1500 },
+    { id: uid(), bookId: book.id, start: yesterday.getTime(), seconds: 1200 },
+    { id: uid(), bookId: book.id, start: earlierToday.getTime(), seconds: 780 }
+  ];
+  return normalizeState(s);
 }
 
 /* ---------- 章节切分 ---------- */
@@ -919,6 +1124,7 @@ function activeBook(){
 
 function setView(v){
   stopPush();
+  if(state.view === 'read' && v !== 'read') stopReadingSession();
   if(v !== 'notes'){
     notesUI.batch = false;
     notesUI.selected.clear();
@@ -926,6 +1132,26 @@ function setView(v){
   state.view = v;
   saveState();
   render();
+}
+
+function startReadingSession(bookId){
+  if(!bookId) return;
+  if(readingSession && readingSession.bookId === bookId) return;
+  stopReadingSession();
+  readingSession = { bookId, start: Date.now() };
+}
+
+function stopReadingSession(){
+  if(!readingSession) return;
+  const end = Date.now();
+  const seconds = Math.round((end - readingSession.start) / 1000);
+  const bookId = readingSession.bookId;
+  readingSession = null;
+  if(seconds < 5) return;
+  if(!Array.isArray(state.readingSessions)) state.readingSessions = [];
+  state.readingSessions.push({ id: uid(), bookId, start: end - seconds * 1000, seconds });
+  state.readingSessions = state.readingSessions.slice(-2000);
+  saveState();
 }
 
 function render(keepScroll = false){
@@ -949,6 +1175,8 @@ function render(keepScroll = false){
   $('#syncBadge').textContent = '仅本机 · 离线';
   if(state.view === 'read' && b && !pushTimer) startPush(b);
   else if(state.view !== 'read') stopPush();
+  if(state.view === 'read' && b) startReadingSession(b.id);
+  else stopReadingSession();
   const openSyncSheet = document.querySelector('#overlay.show #sheet');
   if(openSyncSheet && openSyncSheet.querySelector('.sheet-head h3')?.textContent.trim() === '多端同步'){
     openSheet('<div class="sheet-head"><h3>多端同步</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' + viewSync());
@@ -1040,7 +1268,7 @@ function shelfCardsMarkup(){
     return '<div class="book-card" onclick="openBook(\'' + b.id + '\')">' +
       bookCoverMarkup(b) +
       '<div class="info"><div class="t">' + esc(b.title) + '</div>' +
-      '<div class="by">' + esc(b.author || '未知作者') + ' · ' + b.chapters.length + ' 章</div>' +
+      '<div class="by">' + esc(b.author || '未知作者') + ' · ' + esc(b.genre || '未分类') + ' · ' + b.chapters.length + ' 章</div>' +
       '<div class="bar"><i style="width:' + Math.max(2, pct) + '%"></i></div>' +
       '<div class="meta"><span>' + statusPill(b.status) + '</span><span>' + pct + '% · ' + b.quotes.length + ' 条摘录</span></div>' +
       '</div><button class="more" title="书籍操作" onclick="event.stopPropagation();openBookMenu(\'' + b.id + '\')">···</button></div>';
@@ -1968,6 +2196,7 @@ function applyImport(text){
       settings: Object.assign({}, state.settings, incoming.settings || {}),
       customSentences: [...new Set([...(state.customSentences || []), ...(Array.isArray(incoming.customSentences) ? incoming.customSentences : [])])],
       events: [...(state.events || []), ...(Array.isArray(incoming.events) ? incoming.events : [])].slice(-800),
+      readingSessions: [...(state.readingSessions || []), ...(Array.isArray(incoming.readingSessions) ? incoming.readingSessions : [])],
       mindMode: incoming.mindMode || state.mindMode,
       statsRange: incoming.statsRange || state.statsRange
     };
@@ -1996,6 +2225,7 @@ function openImport(){
   const html = '<h3>导入书籍</h3>' +
     '<div class="field"><label>书名</label><input type="text" id="impTitle" placeholder="例如：沉思录"></div>' +
     '<div class="field"><label>作者（可选）</label><input type="text" id="impAuthor" placeholder="例如：马可·奥勒留"></div>' +
+    '<div class="field"><label>类型（可选）</label><input type="text" id="impGenre" placeholder="例如：文学 / 历史 / 社科"></div>' +
     '<div class="field"><label>粘贴正文，或选择 .txt / .md 文件</label>' +
     '<textarea id="impText" rows="7" placeholder="把电子书正文粘贴到这里…（支持“第X章”自动分章）"></textarea></div>' +
     '<div class="row" style="gap:8px;margin-bottom:14px">' +
@@ -2022,6 +2252,7 @@ function loadTxt(e){
 function doImport(){
   const title = ($('#impTitle').value || '').trim();
   const author = ($('#impAuthor').value || '').trim();
+  const genre = ($('#impGenre').value || '').trim();
   const text = ($('#impText').value || '').trim();
   if(!text){ flash('正文还是空的喵'); return; }
   if(text.length < 50){ flash('内容太短啦，至少 50 个字'); return; }
@@ -2029,6 +2260,7 @@ function doImport(){
     id: uid(),
     title: title || '未命名书籍',
     author: author || '未知作者',
+    genre: genre || '未分类',
     text,
     chapters: splitChapters(text),
     progress: { chapter: 0, percent: 0 },
@@ -2066,10 +2298,7 @@ function savePreference(k, v){
 function resetAll(){
   if(!confirm('恢复示例书与示例摘录？当前数据会被替换。')) return;
   try{ localStorage.removeItem(DB_KEY); }catch(e){}
-  const s = defaultState();
-  s.books.push(demoBook());
-  state = normalizeState(s);
-  state.activeBookId = state.books[0].id;
+  state = makeDemoState();
   applySettings();
   saveState();
   closeSheet();
@@ -2136,6 +2365,7 @@ function openBookInfoEditor(id){
   openSheet('<div class="sheet-head"><h3>编辑书籍</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
     '<div class="field"><label>书名</label><input type="text" id="editBookTitle" value="' + esc(b.title) + '"></div>' +
     '<div class="field"><label>作者</label><input type="text" id="editBookAuthor" value="' + esc(b.author) + '"></div>' +
+    '<div class="field"><label>类型</label><input type="text" id="editBookGenre" value="' + esc(b.genre || '未分类') + '" placeholder="例如：文学 / 历史 / 社科"></div>' +
     '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
     '<button class="btn" style="flex:1.4" onclick="saveBookInfo(\'' + b.id + '\')">保存</button></div>');
 }
@@ -2145,9 +2375,11 @@ function saveBookInfo(id){
   if(!b) return;
   const title = ($('#editBookTitle').value || '').trim();
   const author = ($('#editBookAuthor').value || '').trim();
+  const genre = ($('#editBookGenre').value || '').trim();
   if(!title){ flash('书名不能为空'); return; }
   b.title = title;
   b.author = author || '未知作者';
+  b.genre = genre || '未分类';
   saveState();
   closeSheet();
   render(true);
@@ -2411,54 +2643,478 @@ function noteActivityDays(){
   return counts;
 }
 
-function viewStats(){
-  const range = state.statsRange;
-  const notes = allNotes();
-  const withThought = notes.filter(n => (n.thought || '').trim()).length;
-  const tags = allNoteTags();
-  const done = state.books.filter(b => b.status === 'done').length;
-  const reading = state.books.filter(b => b.status === 'reading').length;
-  const wish = state.books.filter(b => b.status === 'wish').length;
-  const activity = noteActivityDays();
-  const rangeDays = range === '30' ? 30 : range === '90' ? 90 : 365;
-  const start = new Date(); start.setHours(0,0,0,0); start.setDate(start.getDate() - rangeDays + 1);
-  let activeInRange = 0, totalInRange = 0;
-  for(const [k, v] of activity){ if(new Date(k + 'T00:00:00') >= start){ activeInRange++; totalInRange += v; } }
-  const heatStart = new Date(); heatStart.setHours(0,0,0,0);
-  heatStart.setDate(heatStart.getDate() - ((heatStart.getDay() + 6) % 7) - 77);
-  const maxHeat = Math.max(1, ...activity.values());
-  let heat = '';
-  for(let w = 0; w < 12; w++){
-    for(let d = 0; d < 7; d++){
-      const day = new Date(heatStart); day.setDate(heatStart.getDate() + w * 7 + d);
-      const count = activity.get(statDayKey(day)) || 0;
-      const level = count === 0 ? 0 : Math.min(4, 1 + Math.floor((count / maxHeat) * 3));
-      heat += '<span class="heat-cell l' + level + '" title="' + statDayKey(day) + ' · ' + count + ' 次活动"></span>';
-    }
-  }
-  const topBooks = state.books.slice().sort((a, b) => b.quotes.length - a.quotes.length).slice(0, 5);
-  const maxQuotes = Math.max(1, ...topBooks.map(b => b.quotes.length));
-  const statusTotal = state.books.length || 1;
-  const donut = state.books.length ? 'conic-gradient(var(--accent) 0 ' + (reading / statusTotal * 100) + '%, #b5651d ' + (reading / statusTotal * 100) + '% ' + ((reading + wish) / statusTotal * 100) + '%, #2f6d4f ' + ((reading + wish) / statusTotal * 100) + '% 100%)' : 'var(--accent-soft)';
-  return '<div class="page">' + pageHero('READING IN NUMBERS', '统计',
-    '不是为了比较，只是让那些安静的阅读时光被看见。',
-    '<div class="stats-range">' + [['30','近 30 天'],['90','近 90 天'],['all','全部']].map(([k,label]) => '<button class="' + (range === k ? 'active' : '') + '" onclick="setStatsRange(\'' + k + '\')">' + label + '</button>').join('') + '</div>') +
-    '<div class="stats-grid">' +
-    '<section class="stat-card span2"><h3>阅读概览</h3><p class="sub">书架、摘录与想法，一起构成你的阅读地图。</p>' +
-    '<div class="kpi-row"><div class="kpi"><b>' + state.books.length + '</b><span>本藏书</span></div><div class="kpi"><b>' + notes.length + '</b><span>条摘录</span></div><div class="kpi"><b>' + withThought + '</b><span>条有想法</span></div><div class="kpi"><b>' + tags.length + '</b><span>个标签</span></div></div></section>' +
-    '<section class="stat-card span2"><div class="between"><div><h3>阅读活动</h3><p class="sub">' + (range === 'all' ? '全部时间' : '最近 ' + rangeDays + ' 天') + ' · ' + activeInRange + ' 天有记录 · ' + totalInRange + ' 次动作</p></div><span class="pill ok">' + activeInRange + ' 天</span></div>' +
-    '<div class="heat-grid">' + heat + '</div><div class="heat-legend">少 <i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> 多</div></section>' +
-    '<section class="stat-card"><h3>书架状态</h3><p class="sub">在读 ' + reading + ' · 想读 ' + wish + ' · 已读 ' + done + '</p><div class="status-donut-wrap"><div class="status-donut" style="background:' + donut + '"><span class="center">' + state.books.length + '</span></div><div class="status-legend"><span><i style="background:var(--accent)"></i>在读</span><span><i style="background:#b5651d"></i>想读</span><span><i style="background:#2f6d4f"></i>已读</span></div></div></section>' +
-    '<section class="stat-card"><h3>最常摘录的书</h3><p class="sub">按摘录与重点数量排序</p><div class="top-list">' +
-    (topBooks.length ? topBooks.map(b => '<div class="top-item"><span class="name">' + esc(cut(b.title, 14)) + '</span><span class="track"><i style="width:' + Math.max(3, b.quotes.length / maxQuotes * 100) + '%"></i></span><span class="num">' + b.quotes.length + '</span></div>').join('') : '<div class="empty-stat">还没有书籍。</div>') +
-    '</div></section>' +
-    '<section class="stat-card"><h3>我的标签</h3><p class="sub">想法被标记成这些关键词</p><div class="tag-cloud">' + (tags.length ? tags.slice(0, 18).map(([tag, count]) => '<span>#' + esc(tag) + ' · ' + count + '</span>').join('') : '<span style="background:transparent;color:var(--sub);padding:0">还没有标签，去笔记里添加。</span>') + '</div></section>' +
-    '<section class="stat-card"><h3>阅读进度</h3><p class="sub">正在读的书，停在哪一页</p><div class="top-list">' +
-    (state.books.filter(b => b.status !== 'done').slice(0, 4).map(b => '<div class="top-item"><span class="name">' + esc(cut(b.title, 14)) + '</span><span class="track"><i style="width:' + Math.max(2, Math.round((b.progress.percent || 0) * 100)) + '%"></i></span><span class="num">' + Math.round((b.progress.percent || 0) * 100) + '%</span></div>').join('') || '<div class="empty-stat">所有书都读完了。</div>') +
-    '</div></section></div></div>';
+let statUI = { range: '', periodIndex: null };
+const STAT_COLORS = ['#2563eb', '#3b82f6', '#7cb3f5', '#9cc7ff', '#b5651d', '#2f6d4f', '#7b4b8a'];
+const TIME_SLOTS = [
+  { label: '清晨', from: 5, to: 8 },
+  { label: '上午', from: 8, to: 12 },
+  { label: '下午', from: 12, to: 18 },
+  { label: '傍晚', from: 18, to: 21 },
+  { label: '夜晚', from: 21, to: 24 },
+  { label: '深夜', from: 0, to: 5 }
+];
+
+function fmtDuration(seconds){
+  const mins = Math.round((Number(seconds) || 0) / 60);
+  if(!mins) return '0 分钟';
+  if(mins < 60) return mins + ' 分钟';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h + ' 小时' + (m ? ' ' + m + ' 分' : '');
 }
 
-function setStatsRange(r){ state.statsRange = r; saveState(); render(true); }
+function statStartOfDay(date){
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function statRangeText(days){
+  return days === 90 ? '近三个月' : days === 182 ? '近半年' : '近一年';
+}
+
+function buildHeatmap(kind, days){
+  const end = statStartOfDay(new Date());
+  const start = new Date(end);
+  start.setDate(start.getDate() - days + 1);
+  const startMs = start.getTime();
+  const endMs = end.getTime() + 86400000;
+  const values = new Map();
+  if(kind === 'minutes'){
+    (state.readingSessions || []).forEach(session => {
+      if(session.start < startMs || session.start >= endMs) return;
+      const key = statDayKey(new Date(session.start));
+      values.set(key, (values.get(key) || 0) + session.seconds);
+    });
+  } else {
+    allNotes().forEach(note => {
+      if(note.at < startMs || note.at >= endMs) return;
+      const key = statDayKey(new Date(note.at));
+      values.set(key, (values.get(key) || 0) + 1);
+    });
+  }
+  const activeDays = [...values.values()].filter(v => v > 0).length;
+  const total = [...values.values()].reduce((sum, v) => sum + v, 0);
+  const gridStart = new Date(start);
+  gridStart.setDate(gridStart.getDate() - ((gridStart.getDay() + 6) % 7));
+  const weeks = [];
+  let week = [];
+  const maxValue = Math.max(1, ...values.values());
+  for(let d = new Date(gridStart); d <= end; d.setDate(d.getDate() + 1)){
+    const key = statDayKey(d);
+    const inRange = d >= start;
+    const value = inRange ? (values.get(key) || 0) : 0;
+    const level = !inRange ? 'is-out' : value === 0 ? '' : 'l' + Math.min(4, 1 + Math.floor((value / maxValue) * 3));
+    const label = kind === 'minutes' ? fmtDuration(value) : value + ' 条';
+    week.push('<button type="button" class="heat-cell ' + level + '" data-heat-day="' + key + '" title="' + key + ' · ' + label + '" aria-label="' + key + ' ' + label + '"' + (inRange ? ' onclick="openDayStats(\'' + key + '\')"' : ' disabled') + '></button>');
+    if(week.length === 7){ weeks.push(week); week = []; }
+  }
+  if(week.length) weeks.push(week);
+  let lastMonth = -1;
+  let lastLabelIndex = -10;
+  const monthLabels = weeks.map((_, index) => {
+    const date = new Date(gridStart);
+    date.setDate(date.getDate() + index * 7);
+    if(date.getMonth() === lastMonth || index - lastLabelIndex < 4) return '<span></span>';
+    lastMonth = date.getMonth();
+    lastLabelIndex = index;
+    return '<span>' + (date.getMonth() + 1) + '月</span>';
+  }).join('');
+  return {
+    html: '<div class="heat-wrap"><div class="heat-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
+      '<div class="heat-scroll"><div class="heat-months">' + monthLabels + '</div><div class="heat-calendar">' + weeks.flat().join('') + '</div></div></div>' +
+      '<div class="heat-foot"><span>' + (kind === 'minutes' ? '共 ' + fmtDuration(total) : '共 ' + total + ' 条摘录') + ' · ' + activeDays + ' 天有记录</span>' +
+      '<span class="heat-legend">少 <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> 多</span></div>',
+    activeDays,
+    total
+  };
+}
+
+function statPeriods(range){
+  const now = statStartOfDay(new Date());
+  const periods = [];
+  if(range === 'day'){
+    for(let i = 13; i >= 0; i--){
+      const s = new Date(now); s.setDate(s.getDate() - i);
+      const e = new Date(s); e.setDate(e.getDate() + 1);
+      periods.push({ start: s, end: e, label: (s.getMonth() + 1) + '/' + s.getDate() });
+    }
+  } else if(range === 'week'){
+    const monday = new Date(now);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    for(let i = 11; i >= 0; i--){
+      const s = new Date(monday); s.setDate(s.getDate() - i * 7);
+      const e = new Date(s); e.setDate(e.getDate() + 7);
+      periods.push({ start: s, end: e, label: (s.getMonth() + 1) + '/' + s.getDate() });
+    }
+  } else if(range === 'month'){
+    for(let i = 11; i >= 0; i--){
+      const s = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const e = new Date(s.getFullYear(), s.getMonth() + 1, 1);
+      periods.push({ start: s, end: e, label: (s.getMonth() + 1) + '月' });
+    }
+  } else if(range === 'year'){
+    for(let i = 4; i >= 0; i--){
+      const y = now.getFullYear() - i;
+      periods.push({ start: new Date(y, 0, 1), end: new Date(y + 1, 0, 1), label: String(y) });
+    }
+  } else {
+    const times = [
+      ...(state.readingSessions || []).map(s => s.start),
+      ...allNotes().map(n => n.at),
+      ...state.books.map(b => b.createdAt)
+    ].filter(t => Number.isFinite(t) && t > 0);
+    const first = times.length ? new Date(Math.min(...times)).getFullYear() : now.getFullYear();
+    const last = now.getFullYear();
+    const from = Math.max(first, last - 7);
+    for(let y = from; y <= last; y++){
+      periods.push({ start: new Date(y, 0, 1), end: new Date(y + 1, 0, 1), label: String(y) });
+    }
+  }
+  return periods;
+}
+
+function statPeriodData(period){
+  const startMs = period.start.getTime();
+  const endMs = period.end.getTime();
+  const sessions = (state.readingSessions || []).filter(s => s.start >= startMs && s.start < endMs);
+  const notes = allNotes().filter(n => n.at >= startMs && n.at < endMs);
+  const books = new Set();
+  sessions.forEach(s => { if(s.bookId) books.add(s.bookId); });
+  notes.forEach(n => { if(n.bookId) books.add(n.bookId); });
+  return {
+    seconds: sessions.reduce((sum, s) => sum + s.seconds, 0),
+    notes: notes.length,
+    thoughts: notes.filter(n => (n.thought || '').trim()).length,
+    books: books.size,
+    quotes: notes.slice(0, 4)
+  };
+}
+
+function statCardHead(icon, title, subtitle, right, id){
+  return '<div class="stat-card-head"><div class="stat-title"><span class="stat-icon">' + icon + '</span><div><h3>' + esc(title) + '</h3><p class="sub">' + esc(subtitle) + '</p></div></div>' +
+    '<div class="stat-head-right">' + (right || '') + '<button type="button" class="stat-gear" data-customize-stat="' + id + '" onclick="openStatCustomizer(\'' + id + '\')" title="自定义这个模块" aria-label="自定义' + esc(title) + '">⚙</button></div></div>';
+}
+
+function renderReadingHeatmap(){
+  const cfg = getStatConfig('reading-heatmap');
+  const heat = buildHeatmap('minutes', cfg.rangeDays);
+  return '<section class="stat-card ' + cfg.width + '">' +
+    statCardHead('⏱', cfg.title, cfg.subtitle, '<span class="stat-badge">' + statRangeText(cfg.rangeDays) + '</span>', 'reading-heatmap') +
+    heat.html + '</section>';
+}
+
+function renderExcerptHeatmap(){
+  const cfg = getStatConfig('excerpt-heatmap');
+  const heat = buildHeatmap('excerpts', cfg.rangeDays);
+  return '<section class="stat-card ' + cfg.width + '">' +
+    statCardHead('✂', cfg.title, cfg.subtitle, '<span class="stat-badge">' + statRangeText(cfg.rangeDays) + '</span>', 'excerpt-heatmap') +
+    heat.html + '</section>';
+}
+
+function renderReadingStats(){
+  const cfg = getStatConfig('reading-stats');
+  if(!statUI.range) statUI.range = cfg.defaultRange;
+  const periods = statPeriods(statUI.range);
+  const data = periods.map(statPeriodData);
+  const maxSeconds = Math.max(1, ...data.map(d => d.seconds));
+  let selected = Number.isInteger(statUI.periodIndex) ? statUI.periodIndex : -1;
+  if(selected < 0 || selected >= data.length){
+    selected = data.map((d, i) => d.seconds || d.notes ? i : -1).filter(i => i >= 0).pop();
+    if(selected == null) selected = data.length - 1;
+  }
+  const current = data[selected] || { seconds: 0, notes: 0, thoughts: 0, books: 0, quotes: [] };
+  const tabs = [['day','日'],['week','周'],['month','月'],['year','年'],['all','全部']].map(([key,label]) =>
+    '<button type="button" class="stat-tab ' + (statUI.range === key ? 'active' : '') + '" onclick="setReadingStatRange(\'' + key + '\')">' + label + '</button>'
+  ).join('');
+  const bars = data.map((d, i) => {
+    const height = Math.max(3, Math.round(d.seconds / maxSeconds * 100));
+    return '<button type="button" class="stat-bar ' + (i === selected ? 'active' : '') + '" onclick="selectReadingStatPeriod(' + i + ')" title="' + periods[i].label + ' · ' + fmtDuration(d.seconds) + '">' +
+      '<i style="height:' + height + '%"></i><span>' + periods[i].label + '</span></button>';
+  }).join('');
+  const quoteList = current.quotes.length
+    ? current.quotes.map(q => '<div class="stat-quote"><span>“' + esc(cut(q.text, 40)) + '”</span><em>' + esc(cut(q.bookTitle, 12)) + '</em></div>').join('')
+    : '<div class="empty-stat">这个时间段还没有摘录。</div>';
+  return '<section class="stat-card ' + cfg.width + '">' +
+    statCardHead('▥', cfg.title, cfg.subtitle, '<div class="stat-tabs">' + tabs + '</div>', 'reading-stats') +
+    '<div class="stat-chart-head"><span>' + periods[selected].label + ' · ' + current.notes + ' 条摘录</span><span>' + fmtDuration(current.seconds) + '</span></div>' +
+    '<div class="stat-bars">' + bars + '</div>' +
+    '<div class="stat-period-detail"><div class="stat-period-kpis">' +
+    '<span><b>' + fmtDuration(current.seconds) + '</b>阅读</span><span><b>' + current.notes + '</b>摘录</span><span><b>' + current.thoughts + '</b>心得</span><span><b>' + current.books + '</b>书籍</span></div>' +
+    '<div class="stat-quote-list">' + quoteList + '</div></div></section>';
+}
+
+function genreSummary(metric){
+  const map = new Map();
+  const add = (genre, value) => {
+    if(!value) return;
+    map.set(genre, (map.get(genre) || 0) + value);
+  };
+  state.books.forEach(b => {
+    const genre = b.genre || '未分类';
+    if(metric === 'books') add(genre, 1);
+    if(metric === 'excerpts') add(genre, b.quotes.length);
+    if(metric === 'minutes') add(genre, (state.readingSessions || []).filter(s => s.bookId === b.id).reduce((n, s) => n + s.seconds, 0));
+  });
+  let data = [...map.entries()].sort((a, b) => b[1] - a[1]);
+  if(data.length > 6){
+    const rest = data.slice(5).reduce((n, x) => n + x[1], 0);
+    data = data.slice(0, 5).concat([['其他', rest]]);
+  }
+  const total = data.reduce((n, x) => n + x[1], 0);
+  return { data, total };
+}
+
+function renderGenreStats(){
+  const cfg = getStatConfig('genre-stats');
+  const metricLabels = { books: '按书籍', excerpts: '按摘录', minutes: '按时长' };
+  const { data, total } = genreSummary(cfg.genreMetric);
+  let acc = 0;
+  const segments = data.map(([genre, value], i) => {
+    const start = acc;
+    acc += total ? value / total * 100 : 0;
+    return STAT_COLORS[i % STAT_COLORS.length] + ' ' + start + '% ' + acc + '%';
+  }).join(', ');
+  const unit = cfg.genreMetric === 'minutes' ? fmtDuration(total) : total + (cfg.genreMetric === 'books' ? ' 本' : ' 条');
+  const legend = data.map(([genre, value], i) =>
+    '<span><i style="background:' + STAT_COLORS[i % STAT_COLORS.length] + '"></i>' + esc(genre) + '<b>' + (cfg.genreMetric === 'minutes' ? fmtDuration(value) : value + (cfg.genreMetric === 'books' ? ' 本' : ' 条')) + '</b></span>'
+  ).join('');
+  return '<section class="stat-card ' + cfg.width + '">' +
+    statCardHead('◔', cfg.title, cfg.subtitle, '<span class="stat-badge">' + metricLabels[cfg.genreMetric] + '</span>', 'genre-stats') +
+    (total ? '<div class="genre-wrap"><div class="genre-donut" style="background:conic-gradient(' + segments + ')"><span>' + unit + '</span></div><div class="genre-legend">' + legend + '</div></div>' :
+      '<div class="empty-stat">还没有可统计的类型。导入书籍时填上类型，或在书籍「···」里补充。</div>') + '</section>';
+}
+
+function renderTimeStats(){
+  const cfg = getStatConfig('time-stats');
+  const values = TIME_SLOTS.map(() => 0);
+  const slotIndex = hour => {
+    if(hour >= 5 && hour < 8) return 0;
+    if(hour >= 8 && hour < 12) return 1;
+    if(hour >= 12 && hour < 18) return 2;
+    if(hour >= 18 && hour < 21) return 3;
+    if(hour >= 21) return 4;
+    return 5;
+  };
+  if(cfg.timeMetric === 'minutes'){
+    (state.readingSessions || []).forEach(s => { values[slotIndex(new Date(s.start).getHours())] += s.seconds; });
+  } else {
+    allNotes().forEach(n => { values[slotIndex(new Date(n.at).getHours())] += 1; });
+  }
+  const max = Math.max(1, ...values);
+  const total = values.reduce((n, v) => n + v, 0);
+  const best = values.indexOf(Math.max(...values));
+  const unit = cfg.timeMetric === 'minutes' ? fmtDuration(total) : total + ' 条记录';
+  const bars = TIME_SLOTS.map((slot, i) => {
+    const value = values[i];
+    const height = Math.max(3, Math.round(value / max * 100));
+    const text = cfg.timeMetric === 'minutes' ? fmtDuration(value) : value + ' 条';
+    return '<div class="time-bar"><span class="time-value">' + text + '</span><i style="height:' + height + '%; background:' + (i === best ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 32%, var(--accent-soft))') + '"></i><span class="time-label">' + slot.label + '</span></div>';
+  }).join('');
+  return '<section class="stat-card ' + cfg.width + '">' +
+    statCardHead('☼', cfg.title, cfg.subtitle, '<span class="stat-badge">' + (cfg.timeMetric === 'minutes' ? '按时长' : '按记录') + '</span>', 'time-stats') +
+    (total ? '<div class="time-bars">' + bars + '</div><div class="stat-insight">你最常在 <b>' + TIME_SLOTS[best].label + '</b> 阅读，' + (cfg.timeMetric === 'minutes' ? '累计 ' + fmtDuration(values[best]) : '记录最多，共 ' + values[best] + ' 条') + '。</div>' :
+      '<div class="empty-stat">还没有阅读时段数据。去阅读页停留一会儿，或在笔记里留下记录。</div>') + '</section>';
+}
+
+function renderThoughtStats(){
+  const cfg = getStatConfig('thought-stats');
+  const notes = allNotes().filter(n => (n.thought || '').trim());
+  const totalChars = notes.reduce((n, x) => n + x.thought.length, 0);
+  const avg = notes.length ? Math.round(totalChars / notes.length) : 0;
+  const longest = notes.slice().sort((a, b) => b.thought.length - a.thought.length)[0];
+  const byBook = new Map();
+  notes.forEach(n => byBook.set(n.bookTitle, (byBook.get(n.bookTitle) || 0) + 1));
+  const top = [...byBook.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const max = Math.max(1, ...top.map(x => x[1]));
+  return '<section class="stat-card ' + cfg.width + '">' +
+    statCardHead('✎', cfg.title, cfg.subtitle, '<span class="stat-badge">' + notes.length + ' 条', 'thought-stats') +
+    (notes.length ? '<div class="thought-kpis"><span><b>' + notes.length + '</b>条想法</span><span><b>' + avg + '</b>平均字数</span><span><b>' + Math.min(longest.thought.length, 9999) + '</b>最长字数</span></div>' +
+      (longest ? '<div class="thought-longest">“' + esc(cut(longest.thought, 90)) + '”<em>—— ' + esc(cut(longest.bookTitle, 20)) + '</em></div>' : '') +
+      (cfg.showRanking ? '<div class="stat-subhead">想法最多的书</div><div class="top-list">' + top.map(([title, count]) => '<div class="top-item"><span class="name">' + esc(cut(title, 14)) + '</span><span class="track"><i style="width:' + Math.max(3, count / max * 100) + '%"></i></span><span class="num">' + count + '</span></div>').join('') + '</div>' : '') :
+      '<div class="empty-stat">还没有写下想法。阅读页收藏一句后，去「笔记」里补上自己的想法。</div>') + '</section>';
+}
+
+function statOverview(){
+  const notes = allNotes();
+  const thoughts = notes.filter(n => (n.thought || '').trim()).length;
+  const totalSeconds = (state.readingSessions || []).reduce((n, s) => n + s.seconds, 0);
+  const activeDays = new Set([
+    ...(state.readingSessions || []).map(s => statDayKey(new Date(s.start))),
+    ...notes.map(n => statDayKey(new Date(n.at)))
+  ]).size;
+  return '<section class="stat-card full stat-overview">' +
+    '<div class="stat-card-head"><div class="stat-title"><span class="stat-icon">◫</span><div><h3>阅读概览</h3><p class="sub">书架、摘录与想法，一起构成你的阅读地图。</p></div></div></div>' +
+    '<div class="kpi-row"><div class="kpi"><b>' + fmtDuration(totalSeconds) + '</b><span>累计阅读</span></div><div class="kpi"><b>' + notes.length + '</b><span>条摘录</span></div><div class="kpi"><b>' + thoughts + '</b><span>条想法</span></div><div class="kpi"><b>' + activeDays + '</b><span>个阅读日</span></div></div></section>';
+}
+
+function renderStatModule(id){
+  switch(id){
+    case 'reading-heatmap': return renderReadingHeatmap();
+    case 'excerpt-heatmap': return renderExcerptHeatmap();
+    case 'reading-stats': return renderReadingStats();
+    case 'genre-stats': return renderGenreStats();
+    case 'time-stats': return renderTimeStats();
+    case 'thought-stats': return renderThoughtStats();
+    default: return '';
+  }
+}
+
+function viewStats(){
+  const readingCfg = getStatConfig('reading-stats');
+  if(!statUI.range) statUI.range = readingCfg.defaultRange;
+  const ids = state.settings.statsModules.slice();
+  const cards = ids.map(renderStatModule).filter(Boolean).join('');
+  return '<div class="page">' + pageHero('READING IN NUMBERS', '统计',
+    '不是为了比较，只是让那些安静的阅读时光被看见。',
+    '<button class="btn small ghost" onclick="openStatsModuleManager()">管理模块</button>') +
+    '<div class="stats-grid">' + statOverview() + (cards || '<div class="stat-card full empty-stat">统计模块都隐藏了。点右上角「管理模块」重新显示。</div>') + '</div></div>';
+}
+
+function setReadingStatRange(range){
+  statUI.range = ['day','week','month','year','all'].includes(range) ? range : 'week';
+  statUI.periodIndex = null;
+  render(true);
+}
+
+function selectReadingStatPeriod(index){
+  statUI.periodIndex = Number(index);
+  render(true);
+}
+
+function openDayStats(key){
+  const start = new Date(key + 'T00:00:00');
+  const end = new Date(start); end.setDate(end.getDate() + 1);
+  const sessions = (state.readingSessions || []).filter(s => s.start >= start.getTime() && s.start < end.getTime());
+  const notes = allNotes().filter(n => n.at >= start.getTime() && n.at < end.getTime());
+  const seconds = sessions.reduce((n, s) => n + s.seconds, 0);
+  const list = notes.length
+    ? notes.map(n => '<div class="stat-quote"><span>“' + esc(cut(n.text, 40)) + '”</span><em>' + esc(cut(n.bookTitle, 12)) + '</em></div>').join('')
+    : '<div class="empty-stat">这一天没有摘录。</div>';
+  openSheet('<div class="sheet-head"><h3>' + esc(key) + '</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="day-stat-kpis"><span><b>' + fmtDuration(seconds) + '</b>阅读</span><span><b>' + notes.length + '</b>摘录</span><span><b>' + notes.filter(n => n.thought).length + '</b>想法</span></div>' +
+    list);
+}
+
+function openStatCustomizer(id){
+  const cfg = getStatConfig(id);
+  const def = STAT_MODULE_DEFS.find(m => m.id === id);
+  const specific = (() => {
+    if(id === 'reading-heatmap' || id === 'excerpt-heatmap'){
+      return '<div class="field"><label>时间范围</label><select id="statRangeDays">' +
+        [[90,'近三个月'],[182,'近半年'],[365,'近一年']].map(([v,l]) => '<option value="' + v + '" ' + (cfg.rangeDays === v ? 'selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
+    }
+    if(id === 'reading-stats'){
+      return '<div class="field"><label>默认范围</label><select id="statDefaultRange">' +
+        [['day','日'],['week','周'],['month','月'],['year','年'],['all','全部']].map(([v,l]) => '<option value="' + v + '" ' + (cfg.defaultRange === v ? 'selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
+    }
+    if(id === 'genre-stats'){
+      return '<div class="field"><label>统计口径</label><select id="statGenreMetric">' +
+        [['books','按书籍数量'],['excerpts','按摘录数量'],['minutes','按阅读时长']].map(([v,l]) => '<option value="' + v + '" ' + (cfg.genreMetric === v ? 'selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
+    }
+    if(id === 'time-stats'){
+      return '<div class="field"><label>统计口径</label><select id="statTimeMetric">' +
+        [['minutes','按阅读时长'],['notes','按记录条数']].map(([v,l]) => '<option value="' + v + '" ' + (cfg.timeMetric === v ? 'selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
+    }
+    if(id === 'thought-stats'){
+      return '<label class="cover-toggle" style="margin:12px 0"><input type="checkbox" id="statShowRanking" ' + (cfg.showRanking ? 'checked' : '') + '> 显示「想法最多的书」排行</label>';
+    }
+    return '';
+  })();
+  openSheet('<div class="sheet-head"><h3>自定义 · ' + esc(cfg.title) + '</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="field"><label>模块标题</label><input type="text" id="statTitle" maxlength="40" value="' + esc(cfg.title) + '"></div>' +
+    '<div class="field"><label>说明文字</label><input type="text" id="statSubtitle" maxlength="80" value="' + esc(cfg.subtitle) + '"></div>' +
+    '<div class="field"><label>卡片宽度</label><select id="statWidth"><option value="full" ' + (cfg.width === 'full' ? 'selected' : '') + '>通栏</option><option value="half" ' + (cfg.width === 'half' ? 'selected' : '') + '>半宽</option></select></div>' +
+    specific +
+    '<div class="row" style="gap:8px;margin-top:16px"><button class="btn plain" style="flex:1" onclick="resetStatConfig(\'' + id + '\')">恢复默认</button>' +
+    '<button class="btn" style="flex:1.4" onclick="saveStatConfig(\'' + id + '\')">保存设置</button></div>' +
+    '<div class="muted" style="font-size:calc(10.5px * var(--fs));margin-top:12px">这些设置只改变展示方式，不会影响原始书籍和笔记。</div>');
+}
+
+function saveStatConfig(id){
+  const cfg = getStatConfig(id);
+  const title = ($('#statTitle')?.value || '').trim();
+  const subtitle = ($('#statSubtitle')?.value || '').trim();
+  const width = $('#statWidth')?.value === 'half' ? 'half' : 'full';
+  const next = Object.assign({}, cfg, { title, subtitle, width });
+  if(document.querySelector('#statRangeDays')) next.rangeDays = Number($('#statRangeDays').value);
+  if(document.querySelector('#statDefaultRange')) next.defaultRange = $('#statDefaultRange').value;
+  if(document.querySelector('#statGenreMetric')) next.genreMetric = $('#statGenreMetric').value;
+  if(document.querySelector('#statTimeMetric')) next.timeMetric = $('#statTimeMetric').value;
+  if(document.querySelector('#statShowRanking')) next.showRanking = $('#statShowRanking').checked;
+  state.settings.statModuleConfig = Object.assign({}, state.settings.statModuleConfig, { [id]: next });
+  state.settings.statModuleConfig = normalizeStatModuleConfig(state.settings.statModuleConfig);
+  if(id === 'reading-stats'){
+    statUI.range = next.defaultRange;
+    statUI.periodIndex = null;
+  }
+  saveState();
+  closeSheet();
+  render(true);
+  flash('统计模块已更新');
+}
+
+function resetStatConfig(id){
+  state.settings.statModuleConfig = Object.assign({}, state.settings.statModuleConfig, { [id]: Object.assign({}, STAT_MODULE_DEFAULTS[id]) });
+  state.settings.statModuleConfig = normalizeStatModuleConfig(state.settings.statModuleConfig);
+  if(id === 'reading-stats'){
+    statUI.range = getStatConfig(id).defaultRange;
+    statUI.periodIndex = null;
+  }
+  saveState();
+  closeSheet();
+  render(true);
+  flash('已恢复默认设置');
+}
+
+function openStatsModuleManager(){
+  const enabled = state.settings.statsModules;
+  const visible = enabled.map((id, index) => {
+    const def = STAT_MODULE_DEFS.find(m => m.id === id);
+    if(!def) return '';
+    return '<div class="stat-manage-row"><span class="stat-manage-name">' + esc(def.label) + '</span>' +
+      '<button class="icon-mini" onclick="moveStatModule(\'' + id + '\',-1)" ' + (index === 0 ? 'disabled' : '') + ' aria-label="上移">↑</button>' +
+      '<button class="icon-mini" onclick="moveStatModule(\'' + id + '\',1)" ' + (index === enabled.length - 1 ? 'disabled' : '') + ' aria-label="下移">↓</button>' +
+      '<button class="switch active" onclick="toggleStatModule(\'' + id + '\')" aria-label="隐藏' + esc(def.label) + '"><i></i></button></div>';
+  }).join('');
+  const hidden = STAT_MODULE_DEFS.filter(m => !enabled.includes(m.id));
+  const hiddenRows = hidden.length ? '<div class="stat-subhead">未显示</div>' + hidden.map(def =>
+    '<div class="stat-manage-row is-hidden"><span class="stat-manage-name">' + esc(def.label) + '</span>' +
+    '<button class="switch" onclick="toggleStatModule(\'' + def.id + '\')" aria-label="显示' + esc(def.label) + '"><i></i></button></div>'
+  ).join('') : '';
+  openSheet('<div class="sheet-head"><h3>管理统计模块</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">显示、隐藏或调整顺序；隐藏不会删除数据。</div>' +
+    '<div class="stat-manage-list">' + visible + hiddenRows + '</div>' +
+    '<div class="row" style="gap:8px;margin-top:14px"><button class="btn plain" style="flex:1" onclick="resetStatModules()">全部显示</button><button class="btn" style="flex:1" onclick="closeSheet()">完成</button></div>');
+}
+
+function toggleStatModule(id){
+  const list = state.settings.statsModules;
+  if(list.includes(id)) state.settings.statsModules = list.filter(x => x !== id);
+  else state.settings.statsModules = [...list, id];
+  saveState();
+  render(true);
+  openStatsModuleManager();
+}
+
+function moveStatModule(id, delta){
+  const list = state.settings.statsModules.slice();
+  const index = list.indexOf(id);
+  const next = index + delta;
+  if(index < 0 || next < 0 || next >= list.length) return;
+  [list[index], list[next]] = [list[next], list[index]];
+  state.settings.statsModules = list;
+  saveState();
+  render(true);
+  openStatsModuleManager();
+}
+
+function resetStatModules(){
+  state.settings.statsModules = STAT_MODULE_IDS.slice();
+  saveState();
+  render(true);
+  openStatsModuleManager();
+}
 
 /* =========================================================
    我的 / 设置
@@ -2581,6 +3237,18 @@ function closeSheet(){ $('#overlay').classList.remove('show'); }
 /* ---------- 导航 ---------- */
 document.querySelectorAll('.tab').forEach(t => {
   t.addEventListener('click', () => setView(t.dataset.view));
+});
+
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden) stopReadingSession();
+  else if(state.view === 'read' && activeBook()) startReadingSession(activeBook().id);
+});
+
+window.addEventListener('beforeunload', () => {
+  stopReadingSession();
+});
+window.addEventListener('pagehide', () => {
+  stopReadingSession();
 });
 
 /* ---------- 启动 ---------- */

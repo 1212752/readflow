@@ -272,9 +272,9 @@
 - **main 冻结在基线**，不直接改；只有定稿或换阶段才合并。
 - 每人第一次 push 后开一个 **Draft PR** 当进度面板，之后每次 push 自动更新，别人可以直接在上面评论。
 - 组长每 **2~3 天**评选一次，只打 `pick-次数-日期` 的 tag，不急着合 main。
-- **分支预览**（不用本地环境、手机上也能看）：
-  `https://raw.githack.com/readflow-2026/readflow/分支名/index.html`
-  在自己 fork 上开发的，把 `readflow-2026` 换成自己的用户名即可。
+- **分支预览**（v3.1，仓库自带 Pages，不用本地环境、手机上也能看）：
+  `https://readflow-2026.github.io/readflow/p/分支名/`
+  push 后约 1 分钟更新；首次打开可能白屏几秒，刷新一下即可。分支名里的 `/` 会自动换成 `-`（例：`feat/x` → `/p/feat-x/`）。
 
 ## 十、评选记录
 

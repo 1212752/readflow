@@ -302,6 +302,7 @@
   .note-card.point{border-left-color:#3c78b4;}
   .note-card.is-selected{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft);}
   .note-card .note-kind{font-size:calc(9px * var(--fs)); letter-spacing:1px; color:var(--accent); font-weight:700; text-transform:uppercase;}
+.note-meta{font-size:calc(10px * var(--fs)); color:var(--sub); letter-spacing:.2px; margin-top:3px; opacity:.85;}
   .note-card .note-quote{font-family:var(--serif); font-size:calc(13.5px * var(--fs)); line-height:1.75; margin:7px 0 6px; color:var(--ink);}
   .note-card .note-thought{margin:8px 0 2px; padding:8px 10px; border-radius:8px; background:var(--accent-soft); color:var(--ink); font-size:calc(11.5px * var(--fs)); line-height:1.7;}
   .note-card .note-thought.no-thought{color:var(--sub); background:transparent; padding:2px 0; font-style:italic;}
@@ -713,7 +714,8 @@ function defaultState(){
     lastDailyDate: '',
     statsRange: '90',
     readingSessions: [],
-    events: []
+    events: [],
+    inbox: []
   };
 }
 
@@ -796,6 +798,7 @@ function normalizeState(raw){
   const settings = Object.assign({}, base.settings, p.settings || {});
   const custom = Array.isArray(p.customSentences) ? p.customSentences : [];
   const books = (Array.isArray(p.books) ? p.books : []).map(normalizeBook);
+  const inbox = (Array.isArray(p.inbox) ? p.inbox : []).map(normalizeInboxNote).filter(Boolean);
   const sessions = (Array.isArray(p.readingSessions) ? p.readingSessions : [])
     .map(normalizeReadingSession)
     .filter(Boolean)
@@ -804,6 +807,7 @@ function normalizeState(raw){
   return {
     ...base,
     books,
+    inbox,
     activeBookId: books.some(b => b.id === p.activeBookId) ? p.activeBookId : (books[0]?.id || null),
     settings: {
       dailyQuote: settings.dailyQuote !== false,
@@ -2492,10 +2496,12 @@ async function handleCoverUpload(event){
 /* =========================================================
    笔记 · 摘录 + 想法 + 标签 + 批量管理
    ========================================================= */
-let notesUI = { q: '', tag: '', bookId: 'all', batch: false, selected: new Set() };
+let notesUI = { q: '', tag: '', bookId: 'all', src: 'all', sort: 'new', batch: false, selected: new Set() };
 
 function allNotes(){
-  return state.books.flatMap(b => b.quotes.map(q => ({ ...q, bookId: b.id, bookTitle: b.title, author: b.author })))
+  const fromBooks = state.books.flatMap(b => b.quotes.map(q => ({ ...q, bookId: b.id, bookTitle: b.title, author: b.author })));
+  const fromInbox = (state.inbox || []).map(n => ({ ...n, bookId: null, bookTitle: '未归档', author: '' }));
+  return fromBooks.concat(fromInbox)
     .sort((a, b) => (b.updatedAt || b.at) - (a.updatedAt || a.at));
 }
 
@@ -2504,6 +2510,8 @@ function findQuoteById(id){
     const q = b.quotes.find(x => x.id === id);
     if(q) return { quote: q, book: b };
   }
+  const n = (state.inbox || []).find(x => x.id === id);
+  if(n) return { quote: n, book: null };
   return null;
 }
 
@@ -2513,27 +2521,50 @@ function allNoteTags(){
   return [...freq.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+function setNoteSrc(v){ notesUI.src = v; render(true); }
+function setNoteSort(v){ notesUI.sort = v; render(true); }
+
 function filteredNotes(){
   const q = notesUI.q.trim().toLowerCase();
-  return allNotes().filter(n => {
+  const list = allNotes().filter(n => {
+    if(notesUI.src && notesUI.src !== 'all' && String(n.src || 'file') !== notesUI.src) return false;
     if(notesUI.tag && !(n.tags || []).includes(notesUI.tag)) return false;
-    if(notesUI.bookId !== 'all' && n.bookId !== notesUI.bookId) return false;
+    if(notesUI.bookId === '__inbox'){ if(n.bookId) return false; }
+    else if(notesUI.bookId !== 'all' && n.bookId !== notesUI.bookId) return false;
     if(!q) return true;
-    return [n.text, n.thought, n.bookTitle, n.author, ...(n.tags || [])].join(' ').toLowerCase().includes(q);
+    return [n.text, n.thought, n.bookTitle, n.author, n.book, n.date, srcLabel(n.src), ...(n.tags || [])].join(' ').toLowerCase().includes(q);
   });
+  if(notesUI.sort === 'old') list.sort((a, b) => (a.at || 0) - (b.at || 0));
+  else if(notesUI.sort === 'book') list.sort((a, b) => String(a.book || a.bookTitle || '').localeCompare(String(b.book || b.bookTitle || ''), 'zh'));
+  return list;
 }
 
 function noteCardMarkup(n){
   const selected = notesUI.selected.has(n.id);
   const hasThought = (n.thought || '').trim();
   return '<div class="note-card ' + (n.type === 'point' ? 'point' : '') + ' ' + (selected ? 'is-selected' : '') + ' ' + (notesUI.batch ? 'note-selectable' : '') + '" onclick="' + (notesUI.batch ? 'toggleNoteSelect' : 'openNoteEditor') + '(\'' + n.id + '\')">' +
-    '<div class="note-kind">' + (n.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(cut(n.bookTitle, 18)) + '</div>' +
+    '<div class="note-kind">' + (n.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(cut(n.book || n.bookTitle, 18)) + '</div>' + noteMetaLine(n) +
     '<div class="note-quote">' + (n.type === 'quote' ? '“' + esc(n.text) + '”' : '📌 ' + esc(n.text)) + '</div>' +
     (hasThought ? '<div class="note-thought">' + esc(n.thought) + '</div>' : '<div class="note-thought no-thought">还没有写想法，点开补上…</div>') +
     '<div class="note-meta"><span>' + (n.tags || []).map(t => '#' + esc(t)).join(' ') + '</span><span>' + fmtNoteDate(n.updatedAt || n.at) + '</span></div>' +
     (notesUI.batch ? '<span class="note-check">' + (selected ? '✓' : '') + '</span>' :
       '<div class="note-actions"><button class="btn small ghost" onclick="event.stopPropagation();openNoteEditor(\'' + n.id + '\')">写想法</button><button class="btn small warn" onclick="event.stopPropagation();deleteNote(\'' + n.id + '\')">删除</button></div>') +
     '</div>';
+}
+
+function srcLabel(src){
+  const m = { kindle: 'Kindle', wechat: '微信读书', file: '文件导入', manual: '手动', paste: '粘贴' };
+  return m[String(src || '').toLowerCase()] || '';
+}
+
+function noteMetaLine(n){
+  const bits = [];
+  const sl = srcLabel(n.src);
+  if(sl) bits.push(sl);
+  if(n.book) bits.push(n.book);
+  if(n.date) bits.push(n.date);
+  if(n.loc) bits.push(n.loc);
+  return bits.length ? '<div class="note-meta">' + esc(bits.join(' · ')) + '</div>' : '';
 }
 
 function fmtNoteDate(ts){
@@ -2546,9 +2577,15 @@ function viewNotes(){
   const tags = allNoteTags();
   return '<div class="page">' + pageHero('MARGINS & THOUGHTS', '笔记',
     '所有摘录、重点和写下的想法，都在这里排成一条安静的路。',
+    '<button class="btn small ghost" onclick="openInboxImport()">导入笔记</button>' +
     '<button class="btn small ' + (notesUI.batch ? '' : 'ghost') + '" onclick="toggleNotesBatch()">' + (notesUI.batch ? '完成批量' : '批量管理') + '</button>') +
     '<div class="notes-toolbar"><div class="search-box"><span>⌕</span><input id="noteSearch" type="text" placeholder="搜索摘录、想法、书名、标签…" value="' + esc(notesUI.q) + '" oninput="setNoteQuery(this.value)"></div>' +
+    '<select id="noteSrcFilter" style="width:auto;max-width:130px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteSrc(this.value)">' +
+    ['all|全部来源', 'kindle|Kindle', 'wechat|微信读书', 'file|文件导入', 'manual|手动'].map(x => { const p = x.split('|'); return '<option value="' + p[0] + '" ' + (notesUI.src === p[0] ? 'selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>' +
+    '<select id="noteSort" style="width:auto;max-width:120px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteSort(this.value)">' +
+    ['new|最新优先', 'old|最早优先', 'book|按书名'].map(x => { const p = x.split('|'); return '<option value="' + p[0] + '" ' + (notesUI.sort === p[0] ? 'selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>' +
     '<select id="noteBookFilter" style="width:auto;max-width:170px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteBook(this.value)"><option value="all">全部书籍</option>' +
+    '<option value="__inbox" ' + (notesUI.bookId === '__inbox' ? 'selected' : '') + '>未归档（收件箱）</option>' +
     state.books.map(b => '<option value="' + b.id + '" ' + (notesUI.bookId === b.id ? 'selected' : '') + '>' + esc(cut(b.title, 20)) + '</option>').join('') + '</select></div>' +
     '<div class="tag-strip" id="noteTags"><button class="tag-chip ' + (!notesUI.tag ? 'active' : '') + '" data-tag="" onclick="setNoteTag(\'\')">全部</button>' +
     tags.slice(0, 12).map(([tag, count]) => '<button class="tag-chip ' + (notesUI.tag === tag ? 'active' : '') + '" data-tag="' + esc(tag) + '" onclick="setNoteTag(this.dataset.tag)">#' + esc(tag) + ' ' + count + '</button>').join('') + '</div>' +
@@ -2609,7 +2646,7 @@ function openNoteEditor(id){
   if(!found) return;
   const q = found.quote, b = found.book;
   openSheet('<div class="sheet-head"><h3>写想法</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
-    '<div class="note-card" style="cursor:default"><div class="note-kind">' + (q.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(b.title) + '</div>' +
+    '<div class="note-card" style="cursor:default"><div class="note-kind">' + (q.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(b ? b.title : '未归档（来自笔记收件箱）') + '</div>' +
     '<div class="note-quote">' + (q.type === 'quote' ? '“' + esc(q.text) + '”' : esc(q.text)) + '</div></div>' +
     '<div class="field" style="margin-top:12px"><label>我的想法</label><textarea id="noteThought" rows="5" placeholder="这句话让你想到了什么？">' + esc(q.thought || '') + '</textarea></div>' +
     '<div class="field"><label>标签（用逗号分隔）</label><input type="text" id="noteTagsInput" value="' + esc((q.tags || []).join(', ')) + '" placeholder="例如：自我, 阅读方法"></div>' +
@@ -2633,10 +2670,265 @@ function deleteNote(id){
   const found = findQuoteById(id);
   if(!found) return;
   if(!confirm('删除这条笔记？')) return;
-  found.book.quotes = found.book.quotes.filter(q => q.id !== id);
+  if(found.book){
+    found.book.quotes = found.book.quotes.filter(q => q.id !== id);
+  } else {
+    state.inbox = (state.inbox || []).filter(n => n.id !== id);
+  }
   saveState();
   render(true);
   flash('笔记已删除');
+}
+
+function normalizeInboxNote(n){
+  if(!n || typeof n !== 'object') return null;
+  const text = String(n.text || '').replace(/\s+/g, ' ').trim();
+  if(!text) return null;
+  return {
+    id: n.id || uid(),
+    text,
+    type: n.type === 'point' ? 'point' : 'quote',
+    thought: String(n.thought || ''),
+    tags: Array.isArray(n.tags) ? n.tags.slice(0, 12) : [],
+    source: String(n.source || '粘贴'),
+    src: String(n.src || '').toLowerCase(),
+    book: String(n.book || ''),
+    date: String(n.date || ''),
+    loc: String(n.loc || ''),
+    at: Number(n.at) || Date.now(),
+    updatedAt: Number(n.updatedAt) || Number(n.at) || Date.now(),
+    inbox: true
+  };
+}
+
+/* 指纹：去空白与标点后取字符序列，用于跨设备去重 */
+function noteFingerprint(text){
+  return String(text).toLowerCase()
+    .replace(/[\s"'“”‘’「」『』《》,，.。;；:：!！?？、·—–\-…]/g, '');
+}
+
+function inboxHas(text){
+  const fp = noteFingerprint(text);
+  if(!fp) return true;
+  return allNotes().some(n => noteFingerprint(n.text) === fp);
+}
+
+/* 把一大段粘贴文本拆成多条笔记：支持 Kindle、微信读书、通用三种排版 */
+function parseNotes(text){
+  const raw = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const out = [];
+  const pad = (v) => String(v).padStart(2, '0');
+  const mkDate = (y, m, d) => y + '-' + pad(m) + '-' + pad(d);
+  const findDate = (v) => {
+    let m = String(v).match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+    if(m) return mkDate(m[1], m[2], m[3]);
+    m = String(v).match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if(m) return mkDate(m[1], m[2], m[3]);
+    return '';
+  };
+  const guessSrc = () => {
+    if(/My Clippings|kindle/i.test(raw)) return 'kindle';
+    if(/微信读书|weread/i.test(raw)) return 'wechat';
+    return '';
+  };
+  const push = (v, meta) => {
+    let t = String(v || '').replace(/\s+/g, ' ').trim();
+    t = t.replace(/^【\d+】\s*/, '').replace(/^[-–—·•*>\s]+/, '');
+    if(!t) return;
+    const locM = t.match(/位置\s*#(\d+(?:-\d+)?)/);
+    const foundDate = findDate(t);
+    if(/书签/.test(t) && !/[。！？]/.test(t)) return;
+    t = t.replace(/^您在位置[\s\S]{0,160}?\d{1,2}:\d{2}:\d{2}\s*/, '');
+    t = t.replace(/^位置\s*#[\s\S]{0,80}?\d{1,2}:\d{2}:\d{2}\s*/, '');
+    t = t.replace(/^(添加于|Added on)\s*[^|｜]{0,60}[|｜]?\s*/, '');
+    t = t.replace(/\s+/g, ' ').trim();
+    if(t.length < 2) return;
+    if(/^(位置|页码|page|location|时间|阅读时间|====|----)/i.test(t)) return;
+    out.push(Object.assign({ text: t, src: guessSrc(), book: '', date: foundDate, loc: locM ? '#' + locM[1] : '' }, meta || {}));
+  };
+
+  // Kindle: 每块 = 书名(作者) / - 您在位置 #x 的标注 | 添加于 日期 / 正文
+  if(/\n={6,}\n|\n-{6,}\n/.test(raw)){
+    raw.split(/\n(?:={6,}|-{6,})\n/).forEach(block => {
+      const lines = block.split('\n').map(x => x.trim()).filter(Boolean);
+      if(lines.length < 2) return;
+      const head = lines[0] || '';
+      const book = head.replace(/\s*[(（].*?[)）]\s*$/, '').trim();
+      const info = lines[1] || '';
+      if(/书签/.test(info)) return;
+      const locM = info.match(/位置\s*#(\d+(?:-\d+)?)/);
+      const date = findDate(info) || findDate(head);
+      const body = lines.slice(2);
+      if(!body.length) return;
+      let txt = body.join(' ');
+      txt = txt.replace(/^【\d+】\s*/, '').replace(/^[-–—·•*>\s]+/, '');
+      txt = txt.replace(/^您在位置[\s\S]{0,160}?\d{1,2}:\d{2}:\d{2}\s*/, '');
+      txt = txt.replace(/^位置\s*#[\s\S]{0,80}?\d{1,2}:\d{2}:\d{2}\s*/, '');
+      txt = txt.replace(/^(添加于|Added on)\s*[^|｜]{0,60}[|｜]?\s*/, '');
+      push(txt, { book, src: 'kindle', date, loc: locM ? '#' + locM[1] : '' });
+    });
+    if(out.length) return out;
+  }
+
+  // 微信读书 / 通用：逐条或按空行
+  let buf = [];
+  const flush = () => {
+    if(!buf.length) return;
+    const joined = buf.join(' ').trim();
+    buf = [];
+    if(!joined) return;
+    let book = '';
+    const bm = joined.match(/《([^》]{1,40})》/);
+    if(bm) book = bm[1];
+    push(joined, { book, date: findDate(joined) });
+  };
+  raw.split('\n').forEach(line => {
+    const t = line.trim();
+    if(!t){ flush(); return; }
+    const m = t.match(/^[>·•\-*]\s*(.+)$/);
+    if(m){ flush(); buf.push(m[1]); flush(); return; }
+    if(/^\d+\s*[.、)]\s*/.test(t)){ flush(); buf.push(t.replace(/^\d+\s*[.、)]\s*/, '')); flush(); return; }
+    buf.push(t);
+  });
+  flush();
+
+  if(out.length <= 1){
+    const sents = raw.split(/(?<=[。！？!?])/).map(x => x.trim()).filter(x => x.length >= 8);
+    if(sents.length > 1) return sents.map(x => ({ text: x.replace(/\s+/g, ' '), src: guessSrc(), book: '', date: findDate(x), loc: '' }));
+  }
+  return out;
+}
+
+function openInboxImport(){
+  openSheet('<div class="sheet-head"><h3>导入笔记</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="muted" style="font-size:calc(11.5px * var(--fs));line-height:1.7;margin-bottom:10px">' +
+    '把微信读书 / Kindle / Apple Books 导出的批注文件拖进来，或者选文件。<b>不用粘贴，也不需要先建一本书。</b></div>' +
+    '<div id="inboxDrop" style="border:1.5px dashed var(--line);border-radius:14px;padding:20px 14px;text-align:center;margin-bottom:12px">' +
+      '<div style="font-size:calc(13px * var(--fs));margin-bottom:4px">把文件拖到这里</div>' +
+      '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:12px">.txt / .md / .json / .csv · UTF-8 或 GBK 都能读</div>' +
+      '<button class="btn plain" onclick="inboxPickFile()">选择文件</button>' +
+      '<input type="file" id="inboxFile" accept=".txt,.md,.markdown,.json,.csv,text/plain,application/json" style="display:none" onchange="inboxOnFile(this.files[0])">' +
+    '</div>' +
+    '<div class="field"><label>来源（可选）</label><input type="text" id="inboxSource" placeholder="例如：微信读书《慢读》/ Kindle / 手机备忘录"></div>' +
+    '<div class="field"><label>书名（可选；Kindle 文件会自动读）</label><input type="text" id="inboxBook" placeholder="例如：古董局中局"></div>' +
+    '<div class="field"><label>文件内容（也可以直接粘）</label><textarea id="inboxText" rows="7" placeholder="选文件后自动填在这里；也可以自己粘贴"></textarea></div>' +
+    '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
+    '<button class="btn" style="flex:1.4" onclick="doInboxImport()">解析并收录</button></div>' +
+    '<div class="muted" id="inboxPreview" style="font-size:calc(11px * var(--fs));margin-top:10px;line-height:1.7"></div>');
+  setTimeout(inboxBindDrop, 40);
+}
+
+function inboxBindDrop(){
+  const z = $('#inboxDrop'); if(!z) return;
+  ['dragenter','dragover'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.style.borderColor = 'var(--accent)'; }));
+  ['dragleave','drop'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.style.borderColor = 'var(--line)'; }));
+  z.addEventListener('drop', e => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if(f) inboxOnFile(f);
+  });
+  const ta = $('#inboxText');
+  if(ta) ta.addEventListener('input', inboxRefreshPreview);
+}
+
+function inboxPickFile(){ const i = $('#inboxFile'); if(i) i.click(); }
+
+function inboxDecode(buf){
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch(e){
+    try { return new TextDecoder('gbk').decode(buf); }
+    catch(e2){ return new TextDecoder('utf-8').decode(buf); }
+  }
+}
+
+function inboxTextFromJSON(raw){
+  let data;
+  try { data = JSON.parse(raw); } catch(e){ return raw; }
+  const out = [];
+  const push = v => {
+    if(typeof v === 'string'){ if(v.trim()) out.push(v.trim()); return; }
+    if(v && typeof v === 'object'){
+      const t = v.text || v.quote || v.content || v.note || v.title;
+      if(typeof t === 'string' && t.trim()) out.push(t.trim());
+    }
+  };
+  const walk = node => {
+    if(typeof node === 'string'){ push(node); return; }
+    if(!node || typeof node !== 'object') return;
+    if(Array.isArray(node)){ node.forEach(walk); return; }
+    ['inbox','quotes','notes','items','highlights','data','list'].forEach(k => { if(node[k]) walk(node[k]); });
+    if(!Array.isArray(node)) push(node);
+  };
+  if(data && data.state){
+    walk(data.state.inbox);
+    (data.state.books || []).forEach(b => walk(b.quotes));
+  } else {
+    walk(data);
+  }
+  const uniq = [];
+  const seen = new Set();
+  out.forEach(t => { const fp = noteFingerprint(t); if(fp && !seen.has(fp)){ seen.add(fp); uniq.push(t); } });
+  return uniq.join('\n');
+}
+
+function inboxOnFile(file){
+  if(!file) return;
+  const isJSON = /\.json$/i.test(file.name || '');
+  file.arrayBuffer().then(buf => {
+    let text = inboxDecode(buf);
+    if(isJSON) text = inboxTextFromJSON(text);
+    const src = $('#inboxSource');
+    if(src && !src.value.trim()) src.value = String(file.name || '').replace(/\.[^.]+$/, '');
+    const bk = $('#inboxBook');
+    if(bk && !bk.value.trim()) bk.value = guessBookFromName(file.name);
+    const ta = $('#inboxText');
+    if(ta) ta.value = text;
+    inboxRefreshPreview();
+  }).catch(() => flash('这个文件读不了，换个格式试试'));
+}
+
+function guessBookFromName(name){
+  return String(name || '')
+    .replace(/\.[A-Za-z0-9]+$/, '')
+    .replace(/[_\-—\s]*(笔记|标注|摘录|划重点|剪贴|clippings|notes?)$/i, '')
+    .replace(/^My\s*Clippings$/i, '')
+    .trim();
+}
+
+function inboxRefreshPreview(){
+  const el = $('#inboxPreview'); if(!el) return;
+  const ta = $('#inboxText'); const raw = ta ? ta.value : '';
+  if(!raw.trim()){ el.textContent = ''; return; }
+  let n = 0;
+  try { n = parseNotes(raw).length; } catch(e){ n = 0; }
+  el.textContent = raw.trim() ? ('识别到 ' + n + ' 条，点「解析并收录」放进收件箱') : '';
+}
+
+function doInboxImport(){
+  const ta = $('#inboxText');
+  const raw = ta ? ta.value : '';
+  const source = (($('#inboxSource') && $('#inboxSource').value) || '导入').trim();
+  const parsed = parseNotes(raw);
+  if(!parsed.length){ flash('没解析出内容，换个文件或格式试试'); return; }
+  const srcFallback = /kindle|剪贴|clippings/i.test(source) ? 'kindle' : (/微信|weread/i.test(source) ? 'wechat' : 'file');
+  const bookInput = (($('#inboxBook') && $('#inboxBook').value) || '').trim();
+  let added = 0, dup = 0;
+  const now = Date.now();
+  const seen = new Set();
+  parsed.forEach(it => {
+    const t = it.text;
+    const fp = noteFingerprint(t);
+    if(!fp || seen.has(fp) || inboxHas(t)){ dup++; return; }
+    seen.add(fp);
+    state.inbox.push(normalizeInboxNote({ id: uid(), text: t, type: 'quote', source, at: now, updatedAt: now, src: it.src || (it.loc ? 'kindle' : srcFallback), book: it.book || bookInput, date: it.date || '', loc: it.loc || '' }));
+    added++;
+  });
+  saveState();
+  track('inbox_import', { added, dup });
+  closeSheet();
+  notesUI.bookId = '__inbox';
+  state.view = 'notes';
+  render(true);
+  flash('收录 ' + added + ' 条' + (dup ? '，跳过 ' + dup + ' 条重复' : ''));
 }
 
 /* =========================================================

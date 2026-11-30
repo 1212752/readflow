@@ -2553,7 +2553,7 @@ function noteCardMarkup(n){
 }
 
 function srcLabel(src){
-  const m = { kindle: 'Kindle', wechat: '微信读书', file: '文件导入', manual: '手动', paste: '粘贴', paper: '文献' };
+  const m = { kindle: 'Kindle', wechat: '微信读书', file: '文件导入', manual: '手动', paste: '粘贴', paper: '文献', pdf: 'PDF 批注' };
   return m[String(src || '').toLowerCase()] || '';
 }
 
@@ -2582,7 +2582,7 @@ function viewNotes(){
     '<button class="btn small ' + (notesUI.batch ? '' : 'ghost') + '" onclick="toggleNotesBatch()">' + (notesUI.batch ? '完成批量' : '批量管理') + '</button>') +
     '<div class="notes-toolbar"><div class="search-box"><span>⌕</span><input id="noteSearch" type="text" placeholder="搜索摘录、想法、书名、标签…" value="' + esc(notesUI.q) + '" oninput="setNoteQuery(this.value)"></div>' +
     '<select id="noteSrcFilter" style="width:auto;max-width:130px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteSrc(this.value)">' +
-    ['all|全部来源', 'paper|文献', 'kindle|Kindle', 'wechat|微信读书', 'file|文件导入', 'manual|手动'].map(x => { const p = x.split('|'); return '<option value="' + p[0] + '" ' + (notesUI.src === p[0] ? 'selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>' +
+    ['all|全部来源', 'paper|文献', 'pdf|PDF 批注', 'kindle|Kindle', 'wechat|微信读书', 'file|文件导入', 'manual|手动'].map(x => { const p = x.split('|'); return '<option value="' + p[0] + '" ' + (notesUI.src === p[0] ? 'selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>' +
     '<select id="noteSort" style="width:auto;max-width:120px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteSort(this.value)">' +
     ['new|最新优先', 'old|最早优先', 'book|按书名'].map(x => { const p = x.split('|'); return '<option value="' + p[0] + '" ' + (notesUI.sort === p[0] ? 'selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>' +
     '<select id="noteBookFilter" style="width:auto;max-width:170px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteBook(this.value)"><option value="all">全部书籍</option>' +
@@ -3004,7 +3004,7 @@ function openInboxImport(){
       '<div style="font-size:calc(12.5px * var(--fs));margin-bottom:4px">或把文件拖到这里</div>' +
       '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">.txt / .md / .json / .csv · UTF-8 或 GBK 都能读</div>' +
       '<button class="btn plain" onclick="inboxPickFile()">选择文件</button>' +
-      '<input type="file" id="inboxFile" accept=".txt,.md,.markdown,.json,.csv,.ris,.bib,.docx,text/plain,application/json" multiple style="display:none" onchange="inboxOnFiles(this.files)">' +
+      '<input type="file" id="inboxFile" accept=".txt,.md,.markdown,.json,.csv,.ris,.bib,.docx,.pdf,text/plain,application/json,application/pdf" multiple style="display:none" onchange="inboxOnFiles(this.files)">' +
     '</div>' +
     '<div class="field"><label>书名（可选；Kindle 文件会自动读）</label><input type="text" id="inboxBook" placeholder="例如：古董局中局"></div>' +
     '<div class="field"><label>来源（可选）</label><input type="text" id="inboxSource" placeholder="例如：Kindle / 微信读书 / 手机备忘录"></div>' +
@@ -3032,6 +3032,152 @@ function inboxBindDrop(){
 }
 function inboxPickFile(){ const f = $('#inboxFile'); if(f) f.click(); }
 
+
+/* ---------- PDF 批注解析（只读注释，不做 OCR） ---------- */
+function pdfLatin(u8){ return new TextDecoder('latin1').decode(u8); }
+
+async function inflateStored(u8){
+  try{
+    const ds = new DecompressionStream('deflate');
+    const resp = new Response(new Blob([u8]).stream().pipeThrough(ds));
+    return new Uint8Array(await resp.arrayBuffer());
+  }catch(e){ return null; }
+}
+
+function pdfReadString(src, at){
+  let i = at;
+  while(i < src.length && /\s/.test(src[i])) i++;
+  if(i >= src.length) return '';
+  const ch = src[i];
+  if(ch === '('){
+    let depth = 1, out = '', j = i + 1;
+    while(j < src.length && depth > 0){
+      const c = src[j];
+      if(c === '\\'){
+        const n = src[j + 1];
+        if(n === 'n'){ out += '\n'; j += 2; continue; }
+        if(n === 'r'){ out += '\n'; j += 2; continue; }
+        if(n === 't'){ out += '\t'; j += 2; continue; }
+        if(n === '(' || n === ')' || n === '\\'){ out += n; j += 2; continue; }
+        if(/[0-7]/.test(n || '')){
+          const oct = (src.slice(j + 1, j + 4).match(/^[0-7]{1,3}/) || [''])[0];
+          out += String.fromCharCode(parseInt(oct, 8)); j += 1 + oct.length; continue;
+        }
+        j += 2; continue;
+      }
+      if(c === '(') depth++;
+      if(c === ')'){ depth--; if(depth === 0) break; }
+      out += c; j++;
+    }
+    return out;
+  }
+  if(ch === '<'){
+    const end = src.indexOf('>', i);
+    if(end < 0) return '';
+    const hex = src.slice(i + 1, end).replace(/[^0-9A-Fa-f]/g, '');
+    let out = '';
+    for(let k = 0; k + 3 < hex.length + 1; k += 4){
+      const code = parseInt(hex.slice(k, k + 4), 16);
+      if(!isNaN(code)) out += String.fromCharCode(code);
+    }
+    return out.replace(/^\uFEFF/, '');
+  }
+  return '';
+}
+
+function pdfField(src, key){
+  const re = new RegExp('/' + key + '(?![A-Za-z])', 'g');
+  let m;
+  while((m = re.exec(src))){
+    const v = pdfReadString(src, m.index + m[0].length);
+    if(v) return v;
+  }
+  return '';
+}
+
+function pdfDate(v){
+  const m = String(v || '').match(/D:(\d{4})(\d{2})(\d{2})/);
+  if(m) return m[1] + '-' + m[2] + '-' + m[3];
+  const m2 = String(v || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+  return m2 ? m2[1] + '-' + m2[2] + '-' + m2[3] : '';
+}
+
+function pdfObjectAround(txt, idx){
+  const back = txt.lastIndexOf(' obj', idx);
+  const fwd = txt.indexOf('endobj', idx);
+  if(back > 0 && fwd > idx) return txt.slice(back, fwd);
+  const open = txt.lastIndexOf('<<', idx);
+  const close = txt.indexOf('>>', idx);
+  if(open > 0 && close > idx) return txt.slice(open, close + 2);
+  return txt.slice(Math.max(0, idx - 600), idx + 600);
+}
+
+function cleanPdfText(t){
+  return String(t || '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function pdfToNotes(file){
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const latin = pdfLatin(buf);
+  const scans = [latin];
+  const re = /stream\r?\n/g;
+  let m, n = 0, bytes = 0;
+  while((m = re.exec(latin)) && n < 300 && bytes < 24 * 1024 * 1024){
+    const start = m.index + m[0].length;
+    const end = latin.indexOf('endstream', start);
+    if(end < 0) break;
+    const head = latin.slice(Math.max(0, m.index - 400), m.index);
+    if(!/FlateDecode/.test(head)) continue;
+    n++;
+    const raw = buf.subarray(start, end);
+    bytes += raw.length;
+    const out = await inflateStored(raw);
+    if(out) scans.push(pdfLatin(out));
+  }
+  const notes = [];
+  const seen = new Set();
+  const SUB = /\/Subtype\s*\/(Highlight|Underline|StrikeOut|Squiggly|Text|FreeText|Ink)\b/g;
+  const where = { Highlight: '高亮', Underline: '下划线', StrikeOut: '删除线', Squiggly: '波浪线', Text: '便签', FreeText: '文本框', Ink: '手写' };
+  for(const txt of scans){
+    SUB.lastIndex = 0;
+    let s2;
+    while((s2 = SUB.exec(txt))){
+      const win = pdfObjectAround(txt, s2.index);
+      if(!/\/Type\s*\/Annot/.test(win) && !/QuadPoints/.test(win) && !/\/Subj/.test(win)) continue;
+      const contents = pdfField(win, 'Contents');
+      const subj = pdfField(win, 'Subj');
+      const author = pdfField(win, 'T');
+      const when = pdfField(win, 'M');
+      const text = cleanPdfText(contents || subj);
+      if(!text || text.length < 2) continue;
+      if(seen.has(text)) continue;
+      seen.add(text);
+      const kind = where[s2[1]] || '批注';
+      notes.push({
+        text: text,
+        src: 'pdf',
+        book: '',
+        date: pdfDate(when),
+        loc: kind + (author ? ' · ' + author : ''),
+        type: 'quote'
+      });
+    }
+  }
+  return notes;
+}
+
+async function notesFromFile(file){
+  const name = String(file.name || '');
+  if(/\.pdf$/i.test(name)) return await pdfToNotes(file);
+  const txt = await readAnyFile(file);
+  if(!String(txt || '').trim()) return [];
+  const hint = guessBookFromName(name);
+  return parseAnyNotes(txt).map(x => Object.assign({}, x, { book: x.book || hint }));
+}
+
 async function readAnyFile(file){
   const name = String(file.name || '');
   const isJSON = /\.json$/i.test(name);
@@ -3049,10 +3195,9 @@ async function inboxOnFiles(files){
   const collected = [];
   for(const f of list){
     try{
-      const txt = await readAnyFile(f);
-      if(!String(txt || '').trim()) continue;
+      const ns = await notesFromFile(f);
       const hint = guessBookFromName(f.name);
-      parseAnyNotes(txt).forEach(n => collected.push(Object.assign({}, n, { book: n.book || hint })));
+      ns.forEach(x => collected.push(Object.assign({}, x, { book: x.book || hint })));
     }catch(e){}
   }
   if(!collected.length){ flash('这些文件里没解析出内容'); return; }
@@ -3066,16 +3211,22 @@ async function inboxOnFiles(files){
 async function inboxOnFile(file){
   if(!file) return;
   const name = String(file.name || '');
+  const isPdf = /\.pdf$/i.test(name);
   try{
-    const text = await readAnyFile(file);
-    if(!String(text || '').trim()){ flash('这个文件里没读到文字'); return; }
-    const src = $('#inboxSource');
-    if(src && !src.value.trim()) src.value = guessSrcLabel(name, text);
+    const ns = await notesFromFile(file);
+    if(!ns.length){
+      flash(isPdf ? '这份 PDF 里没读到文字批注（手写墨迹读不出来）' : '这个文件里没读到文字');
+      return;
+    }
     const bk = $('#inboxBook');
-    if(bk && !bk.value.trim()) bk.value = guessBookFromName(name);
-    const ta = $('#inboxText');
-    if(ta) ta.value = text;
-    inboxParseInto(text, src ? src.value : '导入', bk ? bk.value : '');
+    const hintBook = guessBookFromName(name);
+    if(bk && !bk.value.trim() && hintBook) bk.value = hintBook;
+    const src = $('#inboxSource');
+    if(src && !src.value.trim()) src.value = isPdf ? 'PDF' : guessSrcLabel(name, '');
+    const book = bk ? bk.value.trim() : '';
+    inboxPending = ns.map((x, i) => Object.assign({}, x, { book: x.book || book, i, chosen: true, dup: inboxHas(x.text) }));
+    renderInboxList();
+    inboxRefreshPreview();
   }catch(e){ flash('这个文件读不了：' + ((e && e.message) || '格式不支持')); }
 }
 

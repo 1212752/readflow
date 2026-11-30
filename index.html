@@ -2553,7 +2553,7 @@ function noteCardMarkup(n){
 }
 
 function srcLabel(src){
-  const m = { kindle: 'Kindle', wechat: '微信读书', file: '文件导入', manual: '手动', paste: '粘贴' };
+  const m = { kindle: 'Kindle', wechat: '微信读书', file: '文件导入', manual: '手动', paste: '粘贴', paper: '文献' };
   return m[String(src || '').toLowerCase()] || '';
 }
 
@@ -2582,7 +2582,7 @@ function viewNotes(){
     '<button class="btn small ' + (notesUI.batch ? '' : 'ghost') + '" onclick="toggleNotesBatch()">' + (notesUI.batch ? '完成批量' : '批量管理') + '</button>') +
     '<div class="notes-toolbar"><div class="search-box"><span>⌕</span><input id="noteSearch" type="text" placeholder="搜索摘录、想法、书名、标签…" value="' + esc(notesUI.q) + '" oninput="setNoteQuery(this.value)"></div>' +
     '<select id="noteSrcFilter" style="width:auto;max-width:130px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteSrc(this.value)">' +
-    ['all|全部来源', 'kindle|Kindle', 'wechat|微信读书', 'file|文件导入', 'manual|手动'].map(x => { const p = x.split('|'); return '<option value="' + p[0] + '" ' + (notesUI.src === p[0] ? 'selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>' +
+    ['all|全部来源', 'paper|文献', 'kindle|Kindle', 'wechat|微信读书', 'file|文件导入', 'manual|手动'].map(x => { const p = x.split('|'); return '<option value="' + p[0] + '" ' + (notesUI.src === p[0] ? 'selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>' +
     '<select id="noteSort" style="width:auto;max-width:120px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteSort(this.value)">' +
     ['new|最新优先', 'old|最早优先', 'book|按书名'].map(x => { const p = x.split('|'); return '<option value="' + p[0] + '" ' + (notesUI.sort === p[0] ? 'selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select>' +
     '<select id="noteBookFilter" style="width:auto;max-width:170px;font-size:calc(11px * var(--fs));padding:8px 9px" onchange="setNoteBook(this.value)"><option value="all">全部书籍</option>' +
@@ -2808,6 +2808,155 @@ function guessBookFromName(name){
     .trim();
 }
 
+/* ---------- 文献格式解析：Zotero JSON / RIS / BibTeX / docx ---------- */
+function htmlToText(html){
+  try{
+    const d = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    return String(d.body.textContent || '')
+      .replace(/\r/g, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }catch(e){ return String(html || '').trim(); }
+}
+
+function normTags(arr){
+  return (arr || []).map(t => (typeof t === 'string' ? t : (t && (t.tag || t.name)))).filter(Boolean).slice(0, 8);
+}
+
+function zoteroItemsToNotes(items){
+  const out = [];
+  (Array.isArray(items) ? items : []).forEach(raw => {
+    const it = raw && raw.data && typeof raw.data === 'object' ? raw.data : raw;
+    if(!it || typeof it !== 'object') return;
+    const title = String(it.title || '').trim();
+    const dateRaw = String(it.date || '');
+    const year = (dateRaw.match(/(1[89]\d{2}|20\d{2})/) || [])[1] || '';
+    const doi = String(it.DOI || '');
+    const tags = normTags(it.tags);
+    const meta = { src: 'paper', book: title, date: year, loc: doi ? ('DOI:' + doi) : '', tags };
+    const push = (txt) => {
+      const t = String(txt || '').trim();
+      if(t.length >= 2) out.push(Object.assign({ text: t }, meta));
+    };
+    if(it.itemType === 'note'){ push(htmlToText(it.note)); return; }
+    (Array.isArray(it.notes) ? it.notes : []).forEach(n => push(htmlToText(typeof n === 'string' ? n : n.note)));
+    if(!(Array.isArray(it.notes) ? it.notes.length : 0) && it.abstractNote && /annotation|highlight/i.test(String(it.itemType || ''))){
+      push(String(it.annotationText || it.abstractNote));
+    }
+  });
+  return out;
+}
+
+function parseZoteroJSON(raw){
+  let o;
+  try{ o = JSON.parse(raw); }catch(e){ return []; }
+  let items = Array.isArray(o) ? o : (o.items || (o.data && o.data.items) || []);
+  if(!Array.isArray(items)) items = [];
+  return zoteroItemsToNotes(items);
+}
+
+function parseRIS(raw){
+  const out = [];
+  const recs = String(raw).split(/^ER  -\s*$/m);
+  recs.forEach(rec => {
+    if(!/^TY  -/m.test(rec)) return;
+    const one = (tag) => { const m = rec.match(new RegExp('^' + tag + '  -\\s*(.*)$', 'm')); return m ? m[1].trim() : ''; };
+    const many = (tag) => [...rec.matchAll(new RegExp('^' + tag + '  -\\s*(.*)$', 'gm'))].map(m => m[1].trim());
+    const title = one('TI') || one('T1') || one('CT');
+    const year = (one('PY') || one('Y1')).slice(0, 4);
+    const doi = one('DO');
+    const meta = { src: 'paper', book: title, date: year, loc: doi ? ('DOI:' + doi) : '', tags: many('KW') };
+    const body = [many('N1').join('\n'), one('AB') || one('N2')].filter(Boolean).join('\n\n');
+    if(body.trim()) out.push(Object.assign({ text: body.trim() }, meta));
+  });
+  return out;
+}
+
+function parseBibTeX(raw){
+  const out = [];
+  const re = /@(\w+)\s*\{([\s\S]*?)\n?\}\s*(?=@|$)/g;
+  let m;
+  while((m = re.exec(String(raw)))){
+    const body = m[2];
+    const field = (name) => {
+      const fm = body.match(new RegExp(name + '\\s*=\\s*(\\{[\\s\\S]*?\\}|"[\\s\\S]*?")', 'i'));
+      return fm ? fm[1].replace(/^[{"']|[}"']$/g, '').replace(/[{}]/g, '').trim() : '';
+    };
+    const meta = { src: 'paper', book: field('title'), date: field('year'), loc: field('doi') ? ('DOI:' + field('doi')) : '', tags: [] };
+    const body2 = [field('note'), field('abstract')].filter(Boolean).join('\n\n');
+    if(body2.trim()) out.push(Object.assign({ text: body2.trim() }, meta));
+  }
+  return out;
+}
+
+function parseAnyNotes(raw){
+  const t = String(raw || '');
+  if(/^\s*[\[{]/.test(t)){
+    const z = parseZoteroJSON(t);
+    if(z.length) return z;
+    const generic = inboxTextFromJSON(t);
+    if(generic && generic.trim() && generic !== t) return parseNotes(generic);
+  }
+  if(/^TY  -/m.test(t)){
+    const ris = parseRIS(t);
+    if(ris.length) return ris;
+  }
+  if(/^@\w+\s*\{/m.test(t)){
+    const bib = parseBibTeX(t);
+    if(bib.length) return bib;
+  }
+  return parseNotes(t);
+}
+
+/* ---------- docx（OneNote / Word 导出）---------- */
+async function unzipEntries(u8){
+  const out = new Map();
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for(let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--){
+    if(dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+  }
+  if(eocd < 0) return out;
+  const count = dv.getUint16(eocd + 10, true);
+  let off = dv.getUint32(eocd + 16, true);
+  for(let n = 0; n < count; n++){
+    if(dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true);
+    const compSize = dv.getUint32(off + 20, true);
+    const nameLen = dv.getUint16(off + 28, true);
+    const extraLen = dv.getUint16(off + 30, true);
+    const commentLen = dv.getUint16(off + 32, true);
+    const localOff = dv.getUint32(off + 42, true);
+    const name = new TextDecoder('utf-8').decode(u8.subarray(off + 46, off + 46 + nameLen));
+    const lnameLen = dv.getUint16(localOff + 26, true);
+    const lextraLen = dv.getUint16(localOff + 28, true);
+    const start = localOff + 30 + lnameLen + lextraLen;
+    const data = u8.subarray(start, start + compSize);
+    if(method === 0){ out.set(name, data); }
+    else if(method === 8 && typeof DecompressionStream !== 'undefined'){
+      try{
+        const dec = new DecompressionStream('deflate-raw');
+        const stream = new Blob([data]).stream().pipeThrough(dec);
+        out.set(name, new Uint8Array(await new Response(stream).arrayBuffer()));
+      }catch(e){}
+    }
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+
+async function docxToText(file){
+  const u8 = new Uint8Array(await file.arrayBuffer());
+  const entries = await unzipEntries(u8);
+  const doc = entries.get('word/document.xml');
+  if(!doc) return '';
+  let xml = new TextDecoder('utf-8').decode(doc);
+  xml = xml.replace(/<w:p[ >]/g, '\n$&').replace(/<\/w:p>/g, '\n').replace(/<w:br\s*\/>/g, '\n');
+  const txt = xml.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  return txt.split('\n').map(x => x.trim()).filter(Boolean).join('\n');
+}
+
 function inboxToBooks(){
   const groups = new Map();
   (state.inbox || []).forEach(n => {
@@ -2855,7 +3004,7 @@ function openInboxImport(){
       '<div style="font-size:calc(12.5px * var(--fs));margin-bottom:4px">或把文件拖到这里</div>' +
       '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">.txt / .md / .json / .csv · UTF-8 或 GBK 都能读</div>' +
       '<button class="btn plain" onclick="inboxPickFile()">选择文件</button>' +
-      '<input type="file" id="inboxFile" accept=".txt,.md,.markdown,.json,.csv,text/plain,application/json" style="display:none" onchange="inboxOnFile(this.files[0])">' +
+      '<input type="file" id="inboxFile" accept=".txt,.md,.markdown,.json,.csv,.ris,.bib,.docx,text/plain,application/json" multiple style="display:none" onchange="inboxOnFiles(this.files)">' +
     '</div>' +
     '<div class="field"><label>书名（可选；Kindle 文件会自动读）</label><input type="text" id="inboxBook" placeholder="例如：古董局中局"></div>' +
     '<div class="field"><label>来源（可选）</label><input type="text" id="inboxSource" placeholder="例如：Kindle / 微信读书 / 手机备忘录"></div>' +
@@ -2883,21 +3032,59 @@ function inboxBindDrop(){
 }
 function inboxPickFile(){ const f = $('#inboxFile'); if(f) f.click(); }
 
+async function readAnyFile(file){
+  const name = String(file.name || '');
+  const isJSON = /\.json$/i.test(name);
+  const isDocx = /\.docx$/i.test(name);
+  if(isDocx) return await docxToText(file);
+  const buf = await file.arrayBuffer();
+  let text = inboxDecode(buf);
+  if(isJSON && !/^\s*[\[{]/.test(text)) text = inboxTextFromJSON(text);
+  return text;
+}
+
+async function inboxOnFiles(files){
+  const list = Array.from(files || []);
+  if(list.length <= 1) return inboxOnFile(list[0]);
+  const collected = [];
+  for(const f of list){
+    try{
+      const txt = await readAnyFile(f);
+      if(!String(txt || '').trim()) continue;
+      const hint = guessBookFromName(f.name);
+      parseAnyNotes(txt).forEach(n => collected.push(Object.assign({}, n, { book: n.book || hint })));
+    }catch(e){}
+  }
+  if(!collected.length){ flash('这些文件里没解析出内容'); return; }
+  inboxPending = collected.map((it, i) => Object.assign({}, it, { i, chosen: true, dup: inboxHas(it.text) }));
+  const src = $('#inboxSource');
+  if(src && !src.value.trim()) src.value = guessSrcLabel(list[0].name, '');
+  renderInboxList();
+  inboxRefreshPreview();
+}
+
 async function inboxOnFile(file){
   if(!file) return;
-  const isJSON = /\.json$/i.test(file.name || '');
+  const name = String(file.name || '');
   try{
-    const buf = await file.arrayBuffer();
-    let text = inboxDecode(buf);
-    if(isJSON) text = inboxTextFromJSON(text);
+    const text = await readAnyFile(file);
+    if(!String(text || '').trim()){ flash('这个文件里没读到文字'); return; }
     const src = $('#inboxSource');
-    if(src && !src.value.trim()) src.value = String(file.name || '').replace(/\.[^.]+$/, '');
+    if(src && !src.value.trim()) src.value = guessSrcLabel(name, text);
     const bk = $('#inboxBook');
-    if(bk && !bk.value.trim()) bk.value = guessBookFromName(file.name);
+    if(bk && !bk.value.trim()) bk.value = guessBookFromName(name);
     const ta = $('#inboxText');
     if(ta) ta.value = text;
     inboxParseInto(text, src ? src.value : '导入', bk ? bk.value : '');
-  }catch(e){ flash('这个文件读不了，换个格式试试'); }
+  }catch(e){ flash('这个文件读不了：' + ((e && e.message) || '格式不支持')); }
+}
+
+function guessSrcLabel(name, text){
+  const n = String(name || '') + ' ' + String(text || '').slice(0, 400);
+  if(/zotero|ris|bibtex|\.bib$/i.test(n)) return '文献';
+  if(/kindle|clippings/i.test(n)) return 'Kindle';
+  if(/wechat|微信|weread/i.test(n)) return '微信读书';
+  return String(name || '导入').replace(/\.[^.]+$/, '');
 }
 
 function inboxDecode(buf){
@@ -2977,7 +3164,7 @@ async function kindleRead(force){
 /* ---------- 解析 + 勾选清单 ---------- */
 let inboxPending = [];
 function inboxParseInto(raw, sourceLabel, bookHint){
-  const parsed = parseNotes(raw);
+  const parsed = parseAnyNotes(raw);
   if(!parsed.length){ flash('没解析出内容，换个文件或格式试试'); return; }
   inboxPending = parsed.map((it, n) => Object.assign({}, it, { i: n, chosen: true, dup: inboxHas(it.text) }));
   const src = $('#inboxSource'); if(src && !src.value.trim() && sourceLabel) src.value = sourceLabel;

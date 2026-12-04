@@ -595,12 +595,9 @@
 
   <nav class="tabbar" id="tabbar">
     <button class="tab active" data-view="shelf"><b>📚</b>书架</button>
-    <button class="tab" data-view="write"><b>✍️</b>写</button>
-    <button class="tab" data-view="read"><b>📖</b>阅读</button>
-    <button class="tab" data-view="notes"><b>📝</b>笔记</button>
-    <button class="tab" data-view="mind"><b>🕸</b>导图</button>
     <button class="tab" data-view="stats"><b>📊</b>统计</button>
     <button class="tab" data-view="profile"><b>👤</b>我的</button>
+    <button class="tab" data-view="settings"><b>⚙️</b>设置</button>
   </nav>
 
   <div id="selbar">
@@ -1264,6 +1261,7 @@ function render(keepScroll = false){
     case 'mind': app.innerHTML = b ? '<div class="page reader-width">' + viewMind(b) + '</div>' : viewEmpty('选一本书，才能开始画导图。'); break;
     case 'stats': app.innerHTML = viewStats(); break;
     case 'profile': app.innerHTML = viewProfile(); break;
+    case 'settings': app.innerHTML = viewSettings(); break;
     case 'scan': app.innerHTML = '<div class="page reader-width">' + viewScan() + '</div>'; break;
     case 'sync': app.innerHTML = '<div class="page reader-width">' + viewSync() + '</div>'; break;
     default: app.innerHTML = viewShelf();
@@ -1480,6 +1478,7 @@ function viewReader(b){
       '<button class="btn small plain" onclick="rfOpenToc()">目录</button>' +
       '<button class="btn small plain" onclick="rfOpenSearch()">全文搜索</button>' +
       '<button class="btn small plain" onclick="rfCycleLineHeight()">行距</button>' +
+      '<button class="btn small plain" onclick="setView(\'mind\')">导图</button>' +
     '</div></div>';
 
   html += '<div class="chapter-title">' + esc(ch.title) + '</div>';
@@ -4374,17 +4373,13 @@ function formatBytes(n){
   return (n / 1024 / 1024).toFixed(2) + ' MB';
 }
 
-function viewProfile(){
-  const notes = allNotes();
-  const withThought = notes.filter(n => (n.thought || '').trim()).length;
+function viewSettings(){
   const bytes = bookStorageBytes();
   const pct = Math.min(100, Math.round(bytes / (4.8 * 1024 * 1024) * 100));
   const s = state.settings;
-  return '<div class="page">' + pageHero('A READER\'S ROOM', '我的',
-    '把这一间小小的阅读空间，调成适合你的样子。',
+  return '<div class="page">' + pageHero('SETTINGS', '设置',
+    '字体、主题、推送、数据与使用说明，都在这里。',
     '<button class="btn small ghost" onclick="openManual()">使用说明</button>') +
-    '<div class="profile-hero"><div class="profile-avatar">读</div><div><h2>本地阅读者</h2><p>所有书籍、摘录与笔记只保存在这台设备上。<br>本地优先，离线也能继续读。</p></div></div>' +
-    '<div class="profile-metrics"><div class="profile-metric"><b>' + state.books.length + '</b><span>本藏书</span></div><div class="profile-metric"><b>' + notes.length + '</b><span>条笔记</span></div><div class="profile-metric"><b>' + withThought + '</b><span>条想法</span></div></div>' +
     '<section class="card"><h3>外观设置</h3><div class="setting-block"><div class="copy"><strong>主题色</strong><span>深页蓝、原野绿与纸白，随时切换</span></div><div class="theme-row">' +
     [['green','原野绿','#2f6d4f'],['blue','深页蓝','#2563eb'],['paper','纸白','#2c5f9e']].map(([k,label,color]) => '<button class="theme-swatch ' + (s.theme === k ? 'active' : '') + '" onclick="setTheme(\'' + k + '\')"><i style="--sw:' + color + '"></i>' + label + '</button>').join('') + '</div></div>' +
     '<div class="setting-block" style="display:block"><div class="copy"><strong>字号 <span class="pill" style="font-size:calc(9px * var(--fs));padding:2px 6px">全部文字</span></strong><span>拖动滑杆微调，或点击小 / 中 / 大，所有界面文字同步调整。</span></div>' +
@@ -4411,6 +4406,52 @@ function viewProfile(){
     '<button class="tool-btn" onclick="openSyncSheet()"><b>多端同步</b><span>' + (cloudState.loggedIn ? esc(cloudState.status) : '未连接，点击开启') + '</span></button>' +
     '</div></section>' +
     '<div class="about-note">ReadFlow V2 · 融合深页的笔记、统计与封面能力，同时保留电子书阅读、金句引擎、思维导图与离线单文件结构。数据只保存在本机。</div></div>';
+}
+
+function viewProfile(){
+  const p = state.profile;
+  const notes = allNotes();
+  const withThought = notes.filter(n => (n.thought || '').trim()).length;
+  const loggedIn = cloudState.loggedIn;
+  const email = cloudState.email || p.email || '';
+  return '<div class="page">' + pageHero('PROFILE', '我的',
+    loggedIn ? '你的阅读身份与足迹。' : '当前以「读者」身份浏览，登录后可保存资料并同步。') +
+    '<div class="profile-hero"><div class="profile-avatar">' + (p.avatar ? '<img src="' + esc(p.avatar) + '" alt="">' : (loggedIn ? '读' : '客')) + '</div><div>' +
+    '<h2>' + esc(loggedIn ? (p.nickname || email || '读者') : '读者') + '</h2>' +
+    '<p>' + (loggedIn ? esc(p.signature || '写一句签名吧～') : '登录后可设置昵称与签名，并同步到所有设备。') + '</p></div></div>' +
+    '<div class="profile-metrics"><div class="profile-metric"><b>' + state.books.length + '</b><span>本藏书</span></div>' +
+    '<div class="profile-metric"><b>' + notes.length + '</b><span>条笔记</span></div>' +
+    '<div class="profile-metric"><b>' + withThought + '</b><span>条想法</span></div></div>' +
+    '<section class="card"><h3>个人资料</h3>' +
+    (loggedIn
+      ? '<div class="field"><label>昵称</label><input id="pfNick" type="text" value="' + esc(p.nickname) + '" placeholder="你的昵称"></div>' +
+        '<div class="field"><label>签名</label><input id="pfSign" type="text" value="' + esc(p.signature) + '" placeholder="一句话介绍自己"></div>' +
+        '<div class="field"><label>头像地址（可选）</label><input id="pfAvatar" type="text" value="' + esc(p.avatar) + '" placeholder="图片 URL"></div>' +
+        '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">登录邮箱：' + esc(email || '未获取') + '</div>' +
+        '<button class="btn" style="width:100%" onclick="saveProfile()">保存资料</button>'
+      : '<div class="muted" style="font-size:calc(12px * var(--fs));line-height:1.9;margin-bottom:10px">书籍与笔记保存在本机。登录后可以设置昵称、签名，并同步到手机和电脑。</div>' +
+        '<button class="btn" style="width:100%" onclick="openSyncSheet()">登录 / 注册</button>') +
+    '</section>' +
+    '<section class="card"><h3>快捷入口</h3><div class="tools-grid">' +
+    '<button class="tool-btn" onclick="setView(\'write\')"><b>写点什么</b><span>随笔与笔记</span></button>' +
+    '<button class="tool-btn" onclick="setView(\'notes\')"><b>笔记</b><span>所有摘录与想法</span></button>' +
+    '<button class="tool-btn" onclick="setView(\'mind\')"><b>思维导图</b><span>按章节整理</span></button>' +
+    '<button class="tool-btn" onclick="setView(\'stats\')"><b>统计</b><span>阅读数据</span></button>' +
+    '</div></section>' +
+    '<div class="about-note">ReadFlow V3 · 读与写分离，原著与笔记互通。</div></div>';
+}
+
+function saveProfile(){
+  const p = state.profile;
+  const nick = $('#pfNick'), sign = $('#pfSign'), avatar = $('#pfAvatar');
+  if(nick) p.nickname = nick.value.trim().slice(0, 24);
+  if(sign) p.signature = sign.value.trim().slice(0, 80);
+  if(avatar) p.avatar = avatar.value.trim();
+  p.updatedAt = Date.now();
+  state.profile = normalizeProfile(p);
+  saveState();
+  render(true);
+  flash('资料已保存');
 }
 
 function setTheme(theme){

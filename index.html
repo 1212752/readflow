@@ -433,6 +433,13 @@
   .weight-seg button{border:0; background:transparent; color:var(--sub); border-radius:8px; padding:6px 13px; font-size:calc(11.5px * var(--fs)); cursor:pointer; font-family:inherit; min-width:46px; transition:background .15s,color .15s;}
   .weight-seg button:hover{color:var(--ink);}
   .weight-seg button.active{background:var(--card); color:var(--accent); box-shadow:0 1px 3px rgba(0,0,0,.1); font-weight:600;}
+  .fold{margin:14px 0; border:1px solid var(--line); border-radius:12px; background:var(--card); overflow:hidden;}
+  .fold summary{padding:11px 14px; cursor:pointer; font-size:calc(12.5px * var(--fs)); font-weight:600; color:var(--sub); list-style:none; display:flex; align-items:center; justify-content:space-between; gap:8px;}
+  .fold summary::-webkit-details-marker{display:none;}
+  .fold summary:after{content:'▾'; font-size:11px; color:var(--sub); transition:transform .2s;}
+  .fold[open] summary:after{transform:rotate(180deg);}
+  .fold > *:not(summary){padding:0 12px;}
+  .fold .qcard{margin:0 0 9px;}
   .font-readout{font-size:calc(9.5px * var(--fs)); color:var(--sub); font-family:var(--mono);}
   .font-readout b{color:var(--accent); font-size:calc(11px * var(--fs));}
   .tools-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:7px; margin-top:9px;}
@@ -642,8 +649,10 @@
 
   <div id="selbar">
     <span id="selHint">已选</span>
-    <button class="primary" onclick="saveSelection('quote')">✨ 金句</button>
-    <button onclick="saveSelection('point')">📌 重点</button>
+    <button class="primary" onclick="saveSelection('quote')">金句</button>
+    <button onclick="saveSelection('point')">重点</button>
+    <button onclick="copySelection()">复制</button>
+    <button onclick="noteFromSelection()">写笔记</button>
     <button onclick="clearSel()">✕</button>
   </div>
 
@@ -1555,7 +1564,7 @@ function viewReader(b){
   // 本章金句
   const chQuotes = scanQuotes(ch.body, 4);
   if(chQuotes.length){
-    html += '<h2>本章金句 · 自动识别</h2>';
+    html += '<details class="fold"><summary>本章金句 · 自动识别（' + chQuotes.length + '）</summary>';
     chQuotes.forEach((q, i) => {
       html += '<div class="qcard"><div class="qt">“' + esc(q) + '”</div>' +
         '<div class="qm"><span>规则引擎 · 自动识别</span>' +
@@ -1563,6 +1572,7 @@ function viewReader(b){
         '<button class="btn small ghost" onclick="copyCiteByIndex(' + chIndex + ',' + i + ')">复制引用</button>' +
         '<button class="btn small ghost" onclick="collectQuote(' + chIndex + ',' + i + ')">收藏</button></span></div></div>';
     });
+    html += '</details>';
   }
 
   html += '<div class="divider"></div><div class="row" style="gap:10px">' +
@@ -1571,8 +1581,8 @@ function viewReader(b){
 
   // 已收藏
   if(b.quotes.length){
-    html += '<div class="between" style="margin:18px 2px 10px"><h2 style="margin:0">我的摘录 · ' + b.quotes.length + ' 条</h2>' +
-      '<button class="btn small ghost" onclick="exportQuotesMD()">导出 MD</button></div>';
+    html += '<details class="fold"><summary>我的摘录 · ' + b.quotes.length + ' 条</summary>' +
+      '<div style="padding:0 0 8px"><button class="btn small ghost" onclick="exportQuotesMD()">导出 MD</button></div>';
     b.quotes.slice().reverse().forEach(q => {
       html += '<div class="qcard' + (q.type === 'point' ? ' point' : '') + '"><div class="qt">' + (q.type === 'quote' ? '“' + esc(q.text) + '”' : '📌 ' + esc(q.text)) + '</div>' +
         '<div class="qm"><span>' + (q.type === 'quote' ? '金句' : '重点') + ' · 第 ' + ((q.chapter || 0) + 1) + ' 章</span>' +
@@ -1582,6 +1592,7 @@ function viewReader(b){
         '<button class="btn small ghost" onclick="quoteCardFor(\'' + q.id + '\')">出图</button>' +
         '<button class="btn small warn" onclick="delQuote(\'' + q.id + '\')">删除</button></span></div></div>';
     });
+    html += '</details>';
   }
 
   html += '<div class="row" style="gap:8px;margin:16px 0 0">' +
@@ -1589,7 +1600,7 @@ function viewReader(b){
 
   const linkedNotes = writings().filter(w => w.sourceBookId === b.id);
   if(linkedNotes.length){
-    html += '<div class="between" style="margin:18px 2px 10px"><h2 style="margin:0">本书笔记 · ' + linkedNotes.length + ' 篇</h2></div>';
+    html += '<details class="fold"><summary>本书笔记 · ' + linkedNotes.length + ' 篇</summary>';
     linkedNotes.forEach(w => {
       const pv = writingPreview(w.html);
       html += '<div class="writing-item" onclick="openWriting(\'' + w.id + '\')">' +
@@ -1597,6 +1608,7 @@ function viewReader(b){
         '<p>' + esc(pv || '空白') + '</p>' +
         '<div class="meta"><span>第 ' + (Number(w.chapter || 0) + 1) + ' 章 · 第 ' + (Number(w.paraIndex || 0) + 1) + ' 段</span><span>' + fmtWriteTime(w.updatedAt) + '</span></div></div>';
     });
+    html += '</details>';
   }
 
   html += '<div class="muted" style="text-align:center;margin:22px 0 6px;font-size:calc(11.5px * var(--fs))">点击段落收藏整段，拖选收藏所选；<span style="color:#b8860b;font-weight:600">黄色＝金句</span> · <span style="color:#3c78b4;font-weight:600">蓝色＝重点</span>，点高亮可查看操作</div>';
@@ -1797,7 +1809,53 @@ function saveSelection(type){
   render(true);
 }
 
-/* ---------- 金句实时推送 ---------- */
+function copySelection(){
+  const text = pendingSel;
+  if(!text){ flash('先选中文字'); return; }
+  const done = () => { flash('已复制'); clearSel(); };
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopyText(text, done));
+    } else fallbackCopyText(text, done);
+  }catch(e){ fallbackCopyText(text, done); }
+}
+
+function fallbackCopyText(text, done){
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if(ok) done(); else flash('复制失败');
+  }catch(e){ flash('复制失败'); }
+}
+
+function noteFromSelection(){
+  const text = pendingSel;
+  if(!text){ flash('先选中文字'); return; }
+  const b = activeBook();
+  const w = {
+    id: uid(), title: '', html: '<p>' + esc(text) + '</p><p><br></p>',
+    font: '', size: 16,
+    sourceBookId: b ? b.id : null,
+    chapter: b ? (b.progress.chapter || 0) : 0,
+    paraIndex: 0,
+    category: 'essay',
+    createdAt: Date.now(), updatedAt: Date.now()
+  };
+  writings().unshift(w);
+  state.writings = writings();
+  saveState();
+  clearSel();
+  state.editingWriting = w.id;
+  state.view = 'write';
+  render();
+  flash('已新建笔记');
+}
 let pushTimers = [];
 function stopPush(){
   pushTimers.forEach(clearTimeout);

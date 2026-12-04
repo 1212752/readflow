@@ -1078,21 +1078,8 @@ function demoBook(){
   };
 }
 
-function makeSampleBook(title, author, genre, text){
-  const chapters = splitChapters(text);
-  return {
-    id: uid(), title, author, genre, text, chapters,
-    progress: { chapter: 0, scroll: 0, percent: 0 },
-    status: 'wish',
-    quotes: [], createdAt: Date.now()
-  };
-}
-
-function makeDemoState(){
-  const s = defaultState();
-  const book = demoBook();
-  s.books.push(book);
-  s.books.push(makeSampleBook('史记·项羽本纪（节选）', '司马迁', '历史', `第一章 起兵
+const SAMPLE_BOOKS = [
+  { title: '史记·项羽本纪（节选）', author: '司马迁', genre: '历史', text: `第一章 起兵
 
 项籍者，下相人也，字羽。其季父项梁，梁父即楚将项燕，为秦将王翦所戮者也。
 
@@ -1108,8 +1095,8 @@ function makeDemoState(){
 
 战少利，陈馀复请兵。项羽乃悉引兵渡河，皆沉船，破釜甑，烧庐舍，持三日粮，以示士卒必死，无一还心。
 
-于是至则围王离，与秦军遇，九战，绝其甬道，大破之。`));
-  s.books.push(makeSampleBook('傲慢与偏见（节选）', '简·奥斯汀', '言情', `第一章 一条真理
+于是至则围王离，与秦军遇，九战，绝其甬道，大破之。` },
+  { title: '傲慢与偏见（节选）', author: '简·奥斯汀', genre: '言情', text: `第一章 一条真理
 
 凡是有钱的单身汉，总想娶位太太，这已经成了一条举世公认的真理。
 
@@ -1119,8 +1106,8 @@ function makeDemoState(){
 
 班纳特先生是最早拜访宾利先生的人之一。他本来一直说不去，可最后却第一个去了。
 
-舞会上，宾利先生很快就和班纳特家的大女儿简跳了两支舞，而他的朋友达西先生却只是站在角落里，谁也没能让他开口。`));
-  s.books.push(makeSampleBook('海底两万里（节选）', '儒勒·凡尔纳', '科幻', `第一章 飞驰的暗礁
+舞会上，宾利先生很快就和班纳特家的大女儿简跳了两支舞，而他的朋友达西先生却只是站在角落里，谁也没能让他开口。` },
+  { title: '海底两万里（节选）', author: '儒勒·凡尔纳', genre: '科幻', text: `第一章 飞驰的暗礁
 
 一八六六年，海上出现了一件离奇的怪事，这是谁也没有预料到的。
 
@@ -1130,7 +1117,37 @@ function makeDemoState(){
 
 尼摩船长带我参观这艘潜艇。它会潜入海底，又会浮上来，在海洋深处自由穿行，不受风浪影响。
 
-在这片寂静的蓝色世界里，所有的喧嚣都被隔绝在外。`));
+在这片寂静的蓝色世界里，所有的喧嚣都被隔绝在外。` }
+];
+
+function makeSampleBook(title, author, genre, text){
+  const chapters = splitChapters(text);
+  return {
+    id: uid(), title, author, genre, text, chapters,
+    progress: { chapter: 0, scroll: 0, percent: 0 },
+    status: 'wish',
+    quotes: [], createdAt: Date.now()
+  };
+}
+
+function addSampleBooks(){
+  const titles = new Set(state.books.map(b => b.title));
+  let added = 0;
+  SAMPLE_BOOKS.forEach(sb => {
+    if(titles.has(sb.title)) return;
+    state.books.push(makeSampleBook(sb.title, sb.author, sb.genre, sb.text));
+    added++;
+  });
+  saveState();
+  render(true);
+  flash(added ? '已加入 ' + added + ' 本样书' : '样书已经在书架里了');
+}
+
+function makeDemoState(){
+  const s = defaultState();
+  const book = demoBook();
+  s.books.push(book);
+  SAMPLE_BOOKS.forEach(sb => s.books.push(makeSampleBook(sb.title, sb.author, sb.genre, sb.text)));
   s.activeBookId = book.id;
   const now = new Date();
   const twoDaysAgo = new Date(now); twoDaysAgo.setDate(twoDaysAgo.getDate() - 2); twoDaysAgo.setHours(9, 30, 0, 0);
@@ -1545,7 +1562,8 @@ function viewShelf(){
   }
   if(!state.books.length){
     html += '<div class="empty">书架还是空的。<br>导入一本电子书，或粘贴一段想读的文本。</div>' +
-      '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入第一本书</button>';
+      '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入第一本书</button>' +
+      '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="addSampleBooks()">加载几本样书看看</button>';
     return html;
   }
   html += '<div class="shelf-toolbar"><div class="search-box"><span>⌕</span><input id="shelfSearch" type="text" placeholder="搜索书名、作者或摘录…" value="' + esc(shelfUI.q) + '" oninput="setShelfQuery(this.value)"></div>' +
@@ -4793,6 +4811,7 @@ function viewSettings(){
     '<section class="card"><h3>应用</h3><div class="setting-block"><div class="copy"><strong>安卓版下载</strong><span>APK 安装包，离线也能用</span></div>' +
     '<a class="btn small ghost" style="text-decoration:none;display:inline-flex;align-items:center" href="apk/ReadFlow-debug.apk" download="ReadFlow-debug.apk">下载 APK</a></div></section>' +
     '<section class="card"><h3>工具与空间</h3><div class="tools-grid">' +
+    '<button class="tool-btn" onclick="addSampleBooks()"><b>加载样书</b><span>加入几本示例书</span></button>' +
     '<button class="tool-btn" onclick="openDailyPicker()"><b>每日一句</b><span>换一句、管理句子库</span></button>' +
     '<button class="tool-btn" onclick="openSentenceLibrary()"><b>句子库</b><span>' + state.customSentences.length + ' 句自定义句子</span></button>' +
     '<button class="tool-btn" onclick="openScanSheet()"><b>纸条扫描</b><span>拍照或上传，识别后存入摘录</span></button>' +

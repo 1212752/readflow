@@ -1468,9 +1468,9 @@ function filteredShelfBooks(){
 }
 
 function allGenres(){
-  const set = new Set();
+  const set = new Set(GENRE_PRESETS);
   state.books.forEach(b => { if(b.genre) set.add(b.genre); });
-  return Array.from(set).slice(0, 8);
+  return Array.from(set).slice(0, 14);
 }
 
 function setShelfGenre(g){
@@ -1579,7 +1579,7 @@ function viewShelf(){
       '<button class="status-chip ' + (shelfUI.kind === k ? 'active' : '') + '" onclick="setShelfKind(\'' + k + '\')">' + label + '</button>').join('') +
     '</div>';
   const genres = allGenres();
-  if(genres.length > 1){
+  if(genres.length){
     html += '<div class="status-chips" style="margin:0 2px 10px;flex-wrap:wrap">' +
       [['all', '全部分类']].concat(genres.map(g => [g, g])).map(([k, label]) =>
         '<button class="status-chip ' + (shelfUI.genre === k ? 'active' : '') + '" onclick="setShelfGenre(\'' + k + '\')">' + label + '</button>').join('') +

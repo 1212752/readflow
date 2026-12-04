@@ -65,13 +65,6 @@
     background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
     padding:14px 16px; box-shadow:var(--shadow); margin-bottom:12px;
   }
-  .shelf-promo{border-color:#cfe0f5; background:#f3f8ff;}
-  html[data-theme="night"] .shelf-promo{background:var(--card); border-color:var(--line);}
-  .sync-strip.on{border-color:#b6d8c3; background:#f3faf6;}
-  .sync-strip.off{border-color:#eadfbc; background:#fdf8ea;}
-  html[data-theme="night"] .sync-strip.on,
-  html[data-theme="night"] .sync-strip.off{background:var(--card); border-color:var(--line);}
-  html[data-theme="night"] .btn.warn{background:#3d3128; color:#e0a86e;}
   .card h3{margin:0 0 6px; font-size:calc(15px * var(--fs))}
   .muted{color:var(--sub); font-size:calc(12.5px * var(--fs)); line-height:1.6}
   .row{display:flex; align-items:center; gap:8px}
@@ -168,11 +161,6 @@
   #selbar button{background:rgba(255,255,255,.14); color:#fff; border:0; padding:6px 10px; border-radius:9px; font-size:calc(12px * var(--fs)); cursor:pointer}
   #selbar button.primary{background:var(--accent)}
   #selHint{white-space:nowrap; max-width:120px; overflow:hidden; text-overflow:ellipsis; flex:0 0 auto}
-  #imgBar{position:fixed; display:none; z-index:80; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 8px; box-shadow:0 8px 20px rgba(0,0,0,.16); gap:4px; align-items:center; flex-wrap:wrap; max-width:330px;}
-  #imgBar.show{display:flex}
-  #imgBar span{font-size:calc(11px * var(--fs)); color:var(--sub);}
-  #imgBar button{border:0; background:var(--plain); color:var(--ink); border-radius:6px; padding:4px 8px; font-size:calc(11px * var(--fs)); cursor:pointer; font-family:inherit;}
-  #imgBar button:hover{background:var(--accent-soft); color:var(--accent);}
   /* 金句推送 toast */
   #toast{
     position:absolute; right:15px; top:78px; width:270px; background:#2f2b26; color:#fff;
@@ -638,6 +626,25 @@
   .writing-body ul{padding-left:22px;}
   .note-source{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:calc(11.5px * var(--fs));color:var(--accent)}
   .note-source button{border:0;background:var(--accent);color:#fff;border-radius:8px;padding:4px 10px;font-size:calc(11px * var(--fs));cursor:pointer;font-family:inherit}
+  /* 写作 · 素材库 */
+  .write-split{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+  .write-main{min-width:0}
+  @media(max-width:900px){.write-split{grid-template-columns:1fr}}
+  .write-mat{margin:14px 0 4px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow)}
+  @media(min-width:901px){.write-mat{margin:6px 0 0}}
+  .write-mat-head{font-size:calc(12.5px * var(--fs));font-weight:700;color:var(--ink);display:flex;gap:6px;align-items:baseline;margin-bottom:8px}
+  .write-mat-head small{font-weight:400;color:var(--sub)}
+  .write-mat-search{width:100%;border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:calc(12px * var(--fs));background:#fffefb;outline:none;margin-bottom:8px}
+  .write-mat-tabs{display:flex;gap:8px;margin-bottom:10px}
+  .write-mat-tab{border:1px solid var(--line);background:#fffefb;color:var(--sub);border-radius:999px;padding:5px 12px;font-size:calc(11px * var(--fs));cursor:pointer}
+  .write-mat-tab.on{background:var(--accent-soft);color:var(--accent);border-color:transparent;font-weight:600}
+  .write-mat-list{display:flex;flex-direction:column;gap:8px;max-height:380px;overflow:auto}
+  .write-mat-item{text-align:left;border:1px solid var(--line);background:#fffefb;border-radius:14px;padding:10px 12px;cursor:pointer;width:100%}
+  .write-mat-item:active{transform:scale(.99)}
+  .write-mat-text{font-size:calc(12.5px * var(--fs));line-height:1.7;color:var(--ink);display:block}
+  .write-mat-meta{display:block;margin-top:6px;font-size:calc(10px * var(--fs));color:var(--sub)}
+  .write-mat-thought{display:block;margin-top:6px;font-size:calc(10.5px * var(--fs));color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:6px 8px}
+  .write-mat-empty{color:var(--sub);font-size:calc(11.5px * var(--fs));text-align:center;padding:18px 0}
 </style>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 </head>
@@ -651,8 +658,7 @@
   <main id="app"></main>
 
   <nav class="tabbar" id="tabbar">
-    <button class="tab active" data-view="home"><b>🏠</b>首页</button>
-    <button class="tab" data-view="shelf"><b>📚</b>书架</button>
+    <button class="tab active" data-view="shelf"><b>📚</b>书架</button>
     <button class="tab" data-view="stats"><b>📊</b>统计</button>
     <button class="tab" data-view="profile"><b>👤</b>我的</button>
     <button class="tab" data-view="settings"><b>⚙️</b>设置</button>
@@ -665,23 +671,6 @@
     <button onclick="copySelection()">复制</button>
     <button onclick="noteFromSelection()">写笔记</button>
     <button onclick="clearSel()">✕</button>
-  </div>
-
-  <div id="imgBar">
-    <span>宽</span>
-    <button onclick="imgWidth(25)">25%</button>
-    <button onclick="imgWidth(50)">50%</button>
-    <button onclick="imgWidth(75)">75%</button>
-    <button onclick="imgWidth(100)">满宽</button>
-    <span>齐</span>
-    <button onclick="imgAlign('left')">左</button>
-    <button onclick="imgAlign('center')">中</button>
-    <button onclick="imgAlign('right')">右</button>
-    <span>绕</span>
-    <button onclick="imgWrap('none')">不绕</button>
-    <button onclick="imgWrap('left')">左绕</button>
-    <button onclick="imgWrap('right')">右绕</button>
-    <button onclick="imgDelete()" style="color:#c0392b">删除</button>
   </div>
 
   <div id="toast">
@@ -1016,7 +1005,7 @@ function applySettings(){
   document.documentElement.style.setProperty('--accent', '');
   document.documentElement.style.setProperty('--accent-2', '');
   document.documentElement.style.setProperty('--accent-soft', '');
-  if(theme === 'custom' && state.settings.customAccent){
+  if(state.settings.customAccent){
     const c = state.settings.customAccent;
     document.documentElement.style.setProperty('--accent', c);
     document.documentElement.style.setProperty('--accent-2', c);
@@ -1106,8 +1095,21 @@ function demoBook(){
   };
 }
 
-const SAMPLE_BOOKS = [
-  { title: '史记·项羽本纪（节选）', author: '司马迁', genre: '历史', text: `第一章 起兵
+function makeSampleBook(title, author, genre, text){
+  const chapters = splitChapters(text);
+  return {
+    id: uid(), title, author, genre, text, chapters,
+    progress: { chapter: 0, scroll: 0, percent: 0 },
+    status: 'wish',
+    quotes: [], createdAt: Date.now()
+  };
+}
+
+function makeDemoState(){
+  const s = defaultState();
+  const book = demoBook();
+  s.books.push(book);
+  s.books.push(makeSampleBook('史记·项羽本纪（节选）', '司马迁', '历史', `第一章 起兵
 
 项籍者，下相人也，字羽。其季父项梁，梁父即楚将项燕，为秦将王翦所戮者也。
 
@@ -1123,8 +1125,8 @@ const SAMPLE_BOOKS = [
 
 战少利，陈馀复请兵。项羽乃悉引兵渡河，皆沉船，破釜甑，烧庐舍，持三日粮，以示士卒必死，无一还心。
 
-于是至则围王离，与秦军遇，九战，绝其甬道，大破之。` },
-  { title: '傲慢与偏见（节选）', author: '简·奥斯汀', genre: '言情', text: `第一章 一条真理
+于是至则围王离，与秦军遇，九战，绝其甬道，大破之。`));
+  s.books.push(makeSampleBook('傲慢与偏见（节选）', '简·奥斯汀', '言情', `第一章 一条真理
 
 凡是有钱的单身汉，总想娶位太太，这已经成了一条举世公认的真理。
 
@@ -1134,8 +1136,8 @@ const SAMPLE_BOOKS = [
 
 班纳特先生是最早拜访宾利先生的人之一。他本来一直说不去，可最后却第一个去了。
 
-舞会上，宾利先生很快就和班纳特家的大女儿简跳了两支舞，而他的朋友达西先生却只是站在角落里，谁也没能让他开口。` },
-  { title: '海底两万里（节选）', author: '儒勒·凡尔纳', genre: '科幻', text: `第一章 飞驰的暗礁
+舞会上，宾利先生很快就和班纳特家的大女儿简跳了两支舞，而他的朋友达西先生却只是站在角落里，谁也没能让他开口。`));
+  s.books.push(makeSampleBook('海底两万里（节选）', '儒勒·凡尔纳', '科幻', `第一章 飞驰的暗礁
 
 一八六六年，海上出现了一件离奇的怪事，这是谁也没有预料到的。
 
@@ -1145,37 +1147,7 @@ const SAMPLE_BOOKS = [
 
 尼摩船长带我参观这艘潜艇。它会潜入海底，又会浮上来，在海洋深处自由穿行，不受风浪影响。
 
-在这片寂静的蓝色世界里，所有的喧嚣都被隔绝在外。` }
-];
-
-function makeSampleBook(title, author, genre, text){
-  const chapters = splitChapters(text);
-  return {
-    id: uid(), title, author, genre, text, chapters,
-    progress: { chapter: 0, scroll: 0, percent: 0 },
-    status: 'wish',
-    quotes: [], createdAt: Date.now()
-  };
-}
-
-function addSampleBooks(){
-  const titles = new Set(state.books.map(b => b.title));
-  let added = 0;
-  SAMPLE_BOOKS.forEach(sb => {
-    if(titles.has(sb.title)) return;
-    state.books.push(makeSampleBook(sb.title, sb.author, sb.genre, sb.text));
-    added++;
-  });
-  saveState();
-  render(true);
-  flash(added ? '已加入 ' + added + ' 本样书' : '样书已经在书架里了');
-}
-
-function makeDemoState(){
-  const s = defaultState();
-  const book = demoBook();
-  s.books.push(book);
-  SAMPLE_BOOKS.forEach(sb => s.books.push(makeSampleBook(sb.title, sb.author, sb.genre, sb.text)));
+在这片寂静的蓝色世界里，所有的喧嚣都被隔绝在外。`));
   s.activeBookId = book.id;
   const now = new Date();
   const twoDaysAgo = new Date(now); twoDaysAgo.setDate(twoDaysAgo.getDate() - 2); twoDaysAgo.setHours(9, 30, 0, 0);
@@ -1414,7 +1386,6 @@ function render(keepScroll = false){
   applySettings();
   switch(state.view){
     case 'shelf': app.innerHTML = viewShelf(); break;
-    case 'home': app.innerHTML = viewHome(); break;
     case 'read': app.innerHTML = b ? '<div class="page reader-width">' + viewReader(b) + '</div>' : viewEmpty('还没有选书哦，去书架挑一本吧'); break;
     case 'notes': app.innerHTML = viewNotes(); break;
     case 'write': app.innerHTML = state.editingWriting ? viewWritingEditor() : viewWriteList(); break;
@@ -1490,42 +1461,9 @@ function filteredShelfBooks(){
 }
 
 function allGenres(){
-  const set = new Set(GENRE_PRESETS);
-  (state.customGenres || []).forEach(g => { if(g) set.add(g); });
+  const set = new Set();
   state.books.forEach(b => { if(b.genre) set.add(b.genre); });
-  return Array.from(set).slice(0, 20);
-}
-
-function openGenreEditor(){
-  const custom = state.customGenres || [];
-  openSheet('<div class="sheet-head"><h3>自定义分类</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
-    '<div class="field"><label>新分类</label><input type="text" id="newGenre" placeholder="例如：硬科幻 / 宋史 / 工具书"></div>' +
-    '<button class="btn" style="width:100%;margin-bottom:12px" onclick="addCustomGenre()">添加</button>' +
-    (custom.length
-      ? '<div class="muted" style="margin-bottom:6px">已添加的分类</div>' +
-        custom.map(g => '<div class="row" style="justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)"><span style="font-size:calc(12.5px * var(--fs))">' + esc(g) + '</span><button class="btn small warn" onclick="delCustomGenre(\'' + esc(g).replace(/'/g, "\\'") + '\')">删除</button></div>').join('')
-      : '<div class="muted" style="font-size:calc(11.5px * var(--fs))">还没有自定义分类。添加后会出现在书架的分类栏里。</div>'));
-}
-
-function addCustomGenre(){
-  const el = $('#newGenre');
-  const v = (el && el.value || '').trim().slice(0, 12);
-  if(!v){ flash('先输入分类名'); return; }
-  if(!Array.isArray(state.customGenres)) state.customGenres = [];
-  if(state.customGenres.includes(v)){ flash('这个分类已经有了'); return; }
-  state.customGenres.push(v);
-  saveState();
-  closeSheet();
-  render(true);
-  flash('已添加分类：' + v);
-}
-
-function delCustomGenre(g){
-  state.customGenres = (state.customGenres || []).filter(x => x !== g);
-  saveState();
-  closeSheet();
-  render(true);
-  flash('已删除分类');
+  return Array.from(set).slice(0, 8);
 }
 
 function setShelfGenre(g){
@@ -1539,7 +1477,7 @@ function setShelfKind(kind){
 }
 
 function tourCard(){
-  return '<div class="card shelf-promo" style="padding:14px 16px;margin:0 0 12px">' +
+  return '<div class="card" style="padding:14px 16px;margin:0 0 12px;border-color:#cfe0f5;background:#f3f8ff">' +
     '<div class="between"><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">👋 新手教程</div>' +
     '<button class="btn small plain" onclick="dismissTour()">不再显示</button></div>' +
     '<ol style="margin:10px 0 0 18px;padding:0;font-size:calc(12px * var(--fs));line-height:1.9;color:var(--sub)">' +
@@ -1568,7 +1506,9 @@ function resetTour(){
 
 function syncStrip(){
   const online = cloudState.loggedIn;
-  return '<div class="card sync-strip ' + (online ? 'on' : 'off') + '" style="padding:12px 14px;margin:0 0 12px;cursor:pointer" onclick="openSyncSheet()">' +
+  return '<div class="card" style="padding:12px 14px;margin:0 0 12px;cursor:pointer;' +
+    (online ? 'border-color:#b6d8c3;background:#f3faf6' : 'border-color:#eadfbc;background:#fdf8ea') +
+    '" onclick="openSyncSheet()">' +
     '<div class="between"><div class="row" style="gap:10px">' +
     '<span style="font-size:20px;line-height:1">' + (online ? '☁️' : '📴') + '</span>' +
     '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">' + (online ? '云同步已开启' : '云同步未开启') + '</div>' +
@@ -1577,9 +1517,23 @@ function syncStrip(){
     '</div><span class="pill' + (online ? ' ok' : '') + '">' + (online ? '在线' : '去连接 →') + '</span></div></div>';
 }
 
-function viewHome(){
+function viewShelf(){
   const s = state.settings;
-  let html = '<div class="page">' + pageHero('READFLOW', '首页', '今天，读点什么？') + '</div>';
+  const reading = state.books.filter(b => b.status === 'reading').length;
+  const done = state.books.filter(b => b.status === 'done').length;
+  let html = '<div class="page">' + pageHero('YOUR READING ROOM', '我的书架',
+    '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
+    '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>' +
+    '<button class="btn small ghost" onclick="openInboxImport()">第三端导入</button>') + '</div>';
+  html += '<div class="card" style="padding:14px 16px;margin:0 0 12px;cursor:pointer;border-color:#cfe0f5;background:#f3f8ff" onclick="setView(\'write\')">' +
+    '<div class="between"><div class="row" style="gap:10px">' +
+    '<span style="font-size:20px;line-height:1">✍️</span>' +
+    '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">写点什么</div>' +
+    '<div class="muted" style="font-size:calc(11.5px * var(--fs));margin-top:2px">随笔、想法、读书笔记，随时保存随时改</div></div>' +
+    '</div><span class="pill">进入 →</span></div></div>';
+  if(!state.settings.tourDismissed && (Number(state.settings.loginCount) || 0) < 3){
+    html += tourCard();
+  }
   if(s.dailyQuote){
     const dq = getDailyQuote();
     let dt = dq.text;
@@ -1592,54 +1546,6 @@ function viewHome(){
     html += '<div class="daily-card" onclick="openDailyPicker()"><div class="tag">DAILY · 每日一句</div>' +
       '<div class="q">“' + esc(dt) + '”</div><div class="src">—— ' + esc(dq.from) + '</div><span class="hint">点击换一句</span></div>';
   }
-  html += '<div class="card shelf-promo" style="padding:14px 16px;margin:0 0 12px;cursor:pointer" onclick="setView(\'write\')">' +
-    '<div class="between"><div class="row" style="gap:10px">' +
-    '<span style="font-size:20px;line-height:1">✍️</span>' +
-    '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">写点什么</div>' +
-    '<div class="muted" style="font-size:calc(11.5px * var(--fs));margin-top:2px">随笔、想法、读书笔记，随时保存</div></div>' +
-    '</div><span class="pill">进入 →</span></div></div>';
-  if(!s.tourDismissed && (Number(s.loginCount) || 0) < 3) html += tourCard();
-  const reading = state.books.filter(b => b.status === 'reading').slice(0, 3);
-  if(reading.length){
-    html += '<div class="between" style="margin:16px 2px 10px"><h2 style="margin:0">最近在读</h2>' +
-      '<button class="btn small ghost" onclick="setView(\'shelf\')">全部书架</button></div>';
-    html += '<div class="book-grid">' + reading.map(b => {
-      const pct = Math.round((b.progress.percent || 0) * 100);
-      return '<div class="book-card" onclick="openBook(\'' + b.id + '\')">' + bookCoverMarkup(b) +
-        '<div class="info"><div class="t">' + esc(b.title) + '</div>' +
-        '<div class="by">' + esc(b.author || '未知作者') + ' · ' + b.chapters.length + ' 章</div>' +
-        '<div class="bar"><i style="width:' + Math.max(2, pct) + '%"></i></div>' +
-        '<div class="meta"><span>' + statusPill(b.status) + '</span><span>' + pct + '%</span></div></div></div>';
-    }).join('') + '</div>';
-  } else {
-    html += '<div class="empty" style="padding:24px 10px">书架还没有书。<br>去书架导入一本，或加载几本样书。</div>' +
-      '<button class="btn ghost" style="width:100%" onclick="setView(\'shelf\')">去书架</button>';
-  }
-  html += '<div class="card" style="margin-top:16px"><div class="between"><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">🔗 网络书源</div>' +
-    '<span class="pill">第三方</span></div>' +
-    '<div class="muted" style="font-size:calc(11.5px * var(--fs));line-height:1.8;margin:6px 0 10px">填入站点地址，新标签打开。内容来自第三方，与本应用无关。</div>' +
-    '<div class="row" style="gap:8px"><input type="url" id="sourceUrl" value="' + esc(s.sourceUrl || 'https://www.biquge.co') + '" placeholder="https://..." style="flex:1;font-size:calc(12px * var(--fs))">' +
-    '<button class="btn small" onclick="openSourceLink()">打开</button></div></div>';
-  return html;
-}
-
-function openSourceLink(){
-  const el = $('#sourceUrl');
-  const v = (el && el.value || '').trim();
-  if(!/^https?:\/\//i.test(v)){ flash('地址要以 http:// 或 https:// 开头'); return; }
-  state.settings.sourceUrl = v;
-  saveState();
-  window.open(v, '_blank', 'noopener');
-}
-
-function viewShelf(){
-  const s = state.settings;
-  const reading = state.books.filter(b => b.status === 'reading').length;
-  const done = state.books.filter(b => b.status === 'done').length;
-  let html = '<div class="page">' + pageHero('YOUR READING ROOM', '我的书架',
-    '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
-    '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>' +
-    '<button class="btn small ghost" onclick="openInboxImport()">第三端导入</button>') + '</div>';
   html += '<div class="shelf-summary"><span><b>' + state.books.length + '</b>本藏书</span>' +
     '<span><b>' + reading + '</b>本在读</span><span><b>' + done + '</b>本读完</span>' +
     '<span><b>' + totalQuotes() + '</b>条摘录</span></div>';
@@ -1648,17 +1554,15 @@ function viewShelf(){
       '<button class="status-chip ' + (shelfUI.kind === k ? 'active' : '') + '" onclick="setShelfKind(\'' + k + '\')">' + label + '</button>').join('') +
     '</div>';
   const genres = allGenres();
-  if(genres.length){
+  if(genres.length > 1){
     html += '<div class="status-chips" style="margin:0 2px 10px;flex-wrap:wrap">' +
       [['all', '全部分类']].concat(genres.map(g => [g, g])).map(([k, label]) =>
         '<button class="status-chip ' + (shelfUI.genre === k ? 'active' : '') + '" onclick="setShelfGenre(\'' + k + '\')">' + label + '</button>').join('') +
-      '<button class="status-chip" style="border-style:dashed" onclick="openGenreEditor()">＋ 自定义</button>' +
       '</div>';
   }
   if(!state.books.length){
     html += '<div class="empty">书架还是空的。<br>导入一本电子书，或粘贴一段想读的文本。</div>' +
-      '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入第一本书</button>' +
-      '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="addSampleBooks()">加载几本样书看看</button>';
+      '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入第一本书</button>';
     return html;
   }
   html += '<div class="shelf-toolbar"><div class="search-box"><span>⌕</span><input id="shelfSearch" type="text" placeholder="搜索书名、作者或摘录…" value="' + esc(shelfUI.q) + '" oninput="setShelfQuery(this.value)"></div>' +
@@ -2391,7 +2295,7 @@ function totalQuotes(){ return state.books.reduce((n, b) => n + b.quotes.length,
    - 冲突：整本书 + 单条笔记都按时间戳取新（LWW）
    ========================================================= */
 let tcbApp = null, tcbAuth = null, tcbDb = null;
-const cloudState = { loggedIn: false, status: '未连接', uid: '', email: '', phone: '', lastSync: 0, busy: false };
+const cloudState = { loggedIn: false, status: '未连接', uid: '', lastSync: 0, busy: false };
 
 function cloudConfigured(){
   return !!CLOUD_ENV && typeof cloudbase !== 'undefined';
@@ -2423,15 +2327,8 @@ async function cloudRestoreSession(){
     const user = u && u.data && u.data.user;
     const uid = user && (user.id || user.uid || user.phone || user.email);
     if(!uid) return false;
-    // 真实校验：能实际读一次云端才算连上，避免「假连接」
-    try{
-      await tcbDb.collection(CLOUD_COLLECTION).where({ owner: uid }).limit(1).get();
-    }catch(probeErr){
-      return false;
-    }
     cloudState.uid = uid;
     cloudState.phone = (user && (user.phone || user.email)) || uid;
-    cloudState.email = (user && user.email) || (String(cloudState.phone || '').includes('@') ? cloudState.phone : '');
     cloudState.loggedIn = true;
     cloudState.status = '已连接 · ' + String(cloudState.phone).slice(-4);
     return true;
@@ -2579,12 +2476,8 @@ async function cloudPushBook(b){
   const doc = { _id: b.id, owner: cloudState.uid, payload: b, updatedAt: bookTime(b) };
   try{
     await col.doc(b.id).set({ data: doc });
-  }catch(e1){
-    try{
-      await col.add({ data: doc });
-    }catch(e2){
-      throw new Error('上传《' + b.title + '》失败：' + ((e2 && e2.message) || e2));
-    }
+  }catch(e){
+    await col.add({ data: doc });
   }
 }
 
@@ -2677,21 +2570,12 @@ async function cloudSync(){
     saveState();
     for(const b of state.books){ await cloudPushBook(b); }
     await cloudPushExtra();
-    let cloudCount = 0;
-    try{ cloudCount = (await cloudPull()).length; }catch(e){ cloudCount = -1; }
     cloudState.lastSync = Date.now();
-    cloudState.status = '已同步 · 云端 ' + cloudCount + ' 条 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
-    flash('同步完成，云端 ' + cloudCount + ' 条记录');
+    cloudState.status = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    flash('同步完成');
   }catch(e){
-    const msg = String((e && (e.message || e.error)) || e);
-    if(/(token|session|401|403|unauthor|invalid|expired|permission|登录)/i.test(msg)){
-      cloudState.loggedIn = false;
-      cloudState.status = '登录已过期，请重新登录';
-      flash('登录已过期，请重新登录');
-    } else {
-      cloudState.status = '同步失败：' + msg;
-      flash('同步失败：' + msg);
-    }
+    cloudState.status = '同步失败';
+    flash('同步失败：' + ((e && e.message) || e));
   }finally{
     cloudState.busy = false;
     render(true);
@@ -2712,10 +2596,9 @@ function viewCloudCard(){
       '<button class="btn" style="width:100%" onclick="cloudVerify()">登录 / 注册</button>' +
       '<div class="muted" style="font-size:calc(11px * var(--fs));margin-top:10px;line-height:1.8">填邮箱 → 收验证码 → 自动注册并登录。<br>三台设备用同一个邮箱登录，数据就会同步。</div></div>';
   }
-  const bad = /失败|过期|异常/.test(cloudState.status || '');
-  return '<div class="card sync-strip ' + (bad ? 'off' : 'on') + '"><div class="between"><div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">☁️ 云同步 · ' + (bad ? '连接异常' : '已连接') + '</div>' +
+  return '<div class="card"><div class="between"><div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">☁️ 云同步 · 已连接</div>' +
     '<div class="muted" style="font-size:calc(12px * var(--fs));margin-top:4px">' + esc(cloudState.status) + '</div></div>' +
-    '<span class="pill ' + (bad ? '' : 'ok') + '">' + (bad ? '需重登' : '在线') + '</span></div>' +
+    '<span class="pill ok">在线</span></div>' +
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="cloudSync()">立即同步</button>' +
     '<button class="btn plain" style="flex:1" onclick="cloudLogout()">退出</button></div></div>';
 }
@@ -3098,25 +2981,15 @@ function removeBook(id){
   flash('已移出书架');
 }
 
-const GENRE_PRESETS = ['文学', '历史', '言情', '科幻', '悬疑', '社科', '哲学', '心理', '经济', '科普', '传记', '艺术', '阅读方法'];
-
 function openBookInfoEditor(id){
   const b = state.books.find(x => x.id === id);
   if(!b) return;
   openSheet('<div class="sheet-head"><h3>编辑书籍</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
     '<div class="field"><label>书名</label><input type="text" id="editBookTitle" value="' + esc(b.title) + '"></div>' +
     '<div class="field"><label>作者</label><input type="text" id="editBookAuthor" value="' + esc(b.author) + '"></div>' +
-    '<div class="field"><label>类型</label><input type="text" id="editBookGenre" value="' + esc(b.genre || '未分类') + '" placeholder="点下面的分类，或自己输入"></div>' +
-    '<div class="status-chips" style="margin:-2px 0 14px;flex-wrap:wrap">' +
-    GENRE_PRESETS.map(g => '<button class="status-chip" onclick="setGenreInput(\'' + g + '\')">' + g + '</button>').join('') +
-    '</div>' +
+    '<div class="field"><label>类型</label><input type="text" id="editBookGenre" value="' + esc(b.genre || '未分类') + '" placeholder="例如：文学 / 历史 / 社科"></div>' +
     '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
     '<button class="btn" style="flex:1.4" onclick="saveBookInfo(\'' + b.id + '\')">保存</button></div>');
-}
-
-function setGenreInput(g){
-  const el = $('#editBookGenre');
-  if(el) el.value = g;
 }
 
 function saveBookInfo(id){
@@ -3484,8 +3357,105 @@ function noteSourceBar(w){
   if(!w.sourceBookId) return '';
   const b = state.books.find(x => x.id === w.sourceBookId);
   const title = b ? b.title : '（原著已删除）';
-  return '<div class="note-source"><button onclick="jumpToSource(\'' + w.id + '\')">← 回到原文</button>' +
-    '<span>《' + esc(title) + '》· 第 ' + (Number(w.chapter || 0) + 1) + ' 章 · 第 ' + (Number(w.paraIndex || 0) + 1) + ' 段</span></div>';
+  return '<div class="note-source"><span>原文：' + esc(title) + ' · 第 ' + (Number(w.chapter || 0) + 1) + ' 章 · 第 ' + (Number(w.paraIndex || 0) + 1) + ' 段</span>' +
+    '<button onclick="jumpToSource(\'' + w.id + '\')">回到原文</button></div>';
+}
+
+/* ---------------- 写作 · 素材库 ---------------- */
+let writeUI = { matOpen: true, q: '', onlyBook: true };
+
+function writeMatNotes(w){
+  const q = (writeUI.q || '').toLowerCase();
+  const onlyBook = writeUI.onlyBook && w && w.sourceBookId;
+  return allNotes().filter(n => {
+    if(onlyBook && n.bookId !== w.sourceBookId) return false;
+    if(!q) return true;
+    const hay = [n.text, n.thought, n.bookTitle, n.chapter, n.source].filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+}
+
+function writeMatList(w){
+  const list = writeMatNotes(w);
+  if(!list.length){
+    if(w && w.sourceBookId && writeUI.onlyBook){
+      return '<div class="write-mat-empty">这本书还没有摘录。切到「全部素材」看看别的。</div>';
+    }
+    return '<div class="write-mat-empty">还没有素材。先去阅读里划线，或在「笔记」里导入。</div>';
+  }
+  return '<div class="write-mat-list">' + list.map(n => {
+    const book = (n.bookTitle && n.bookTitle !== '未归档') ? n.bookTitle : '未归档';
+    const meta = [book, (typeof n.chapter === 'string' ? n.chapter : ''), n.source].filter(Boolean).join(' · ');
+    return '<button class="write-mat-item" data-id="' + esc(n.id) + '" onclick="writeInsertNote(this.getAttribute(\'data-id\'))">' +
+      '<span class="write-mat-text">' + esc(cut(String(n.text).replace(/\s+/g, ' '), 92)) + '</span>' +
+      '<span class="write-mat-meta">' + esc(meta) + ' · 点一下插入</span>' +
+      (n.thought ? '<span class="write-mat-thought">想法：' + esc(cut(String(n.thought), 56)) + '</span>' : '') +
+    '</button>';
+  }).join('') + '</div>';
+}
+
+function writeMatPanel(w){
+  const total = writeMatNotes(w).length;
+  return '<div class="write-mat">' +
+    '<div class="write-mat-head">素材库 <small>' + total + ' 条</small></div>' +
+    '<input class="write-mat-search" id="writeMatQ" placeholder="搜句子 / 想法 / 书名" value="' + esc(writeUI.q) + '" oninput="writeSetMatQ(this.value)">' +
+    '<div class="write-mat-tabs">' +
+      '<button class="write-mat-tab' + (writeUI.onlyBook && w.sourceBookId ? ' on' : '') + '" onclick="writeMatOnly(true)">本书</button>' +
+      '<button class="write-mat-tab' + (writeUI.onlyBook && w.sourceBookId ? '' : ' on') + '" onclick="writeMatOnly(false)">全部</button>' +
+    '</div>' +
+    '<div id="writeMatList">' + writeMatList(w) + '</div>' +
+  '</div>';
+}
+
+function refreshWriteMat(){
+  const w = getWriting(state.editingWriting);
+  const el = document.querySelector('#writeMatList');
+  if(el && w) el.innerHTML = writeMatList(w);
+  const head = document.querySelector('.write-mat-head small');
+  if(head && w) head.textContent = writeMatNotes(w).length + ' 条';
+}
+
+function writeSetMatQ(v){
+  writeUI.q = v;
+  refreshWriteMat();
+}
+
+function writeMatOnly(v){
+  writeUI.onlyBook = v;
+  const w = getWriting(state.editingWriting);
+  const tabs = document.querySelectorAll('.write-mat-tab');
+  if(tabs.length === 2){
+    tabs[0].classList.toggle('on', v && !!(w && w.sourceBookId));
+    tabs[1].classList.toggle('on', !(v && !!(w && w.sourceBookId)));
+  }
+  refreshWriteMat();
+}
+
+function toggleWriteMat(){
+  saveWriting(false);
+  writeUI.matOpen = !writeUI.matOpen;
+  render(true);
+}
+
+function writeInsertNote(id){
+  const w = getWriting(state.editingWriting);
+  const body = document.querySelector('#wBody');
+  const n = allNotes().find(x => x.id === id);
+  if(!w || !body || !n) return;
+  const src = (n.bookTitle && n.bookTitle !== '未归档') ? n.bookTitle : '';
+  const chap = (typeof n.chapter === 'string' && n.chapter) ? (' ' + n.chapter) : '';
+  const text = esc(String(n.text || '').trim()).replace(/\n/g, '<br>');
+  const cite = src ? ('——《' + esc(src) + '》' + esc(chap)) : '——摘自你的笔记';
+  const html = '<blockquote>' + text + '<br>' + cite + '</blockquote><p><br></p>';
+  body.focus();
+  let ok = false;
+  try { ok = document.execCommand('insertHTML', false, html); } catch(e) { ok = false; }
+  if(!ok){ body.innerHTML += html; }
+  w.html = body.innerHTML;
+  w.updatedAt = Date.now();
+  if(typeof scheduleWritingSave === 'function') scheduleWritingSave();
+  saveWriting(false);
+  flash('已插入素材');
 }
 
 function viewWriteList(){
@@ -3525,7 +3495,9 @@ function viewWritingEditor(){
     noteSourceBar(w) +
     '<div class="row" style="gap:8px;margin-bottom:8px">' +
     '<button class="btn small plain" onclick="openLinkBook(\'' + w.id + '\')">' + (w.sourceBookId ? '更换原著' : '关联原著') + '</button>' +
+    '<button class="btn small ' + (writeUI.matOpen ? '' : 'plain') + '" onclick="toggleWriteMat()">' + (writeUI.matOpen ? '收起素材' : '素材库') + '</button>' +
     '</div>' +
+    '<div class="write-split"><div class="write-main">' +
     '<input class="writing-title" id="wTitle" placeholder="标题" value="' + esc(w.title || '') + '">' +
     '<div class="editor-toolbar">' +
     '<select id="wFont" onchange="applyWritingFont(this.value)">' +
@@ -3540,10 +3512,9 @@ function viewWritingEditor(){
     '<button onmousedown="event.preventDefault()" onclick="formatText(\'formatBlock\', \'blockquote\')" title="引用">❝</button>' +
     '<button onmousedown="event.preventDefault()" onclick="formatText(\'insertUnorderedList\')" title="列表">•</button>' +
     '<button onmousedown="event.preventDefault()" onclick="formatText(\'removeFormat\')" title="清除格式">Tx</button>' +
-    '<button onmousedown="event.preventDefault()" onclick="insertWritingImage()" title="插入图片">🖼</button>' +
-    '<input type="file" id="wImgInput" accept="image/*" style="display:none" onchange="onWritingImage(event)">' +
     '</div>' +
-    '<div class="writing-body" id="wBody" contenteditable="true" data-placeholder="在这里写……" style="' + fontCss + 'font-size:' + (w.size || 16) + 'px">' + (w.html || '') + '</div>' +
+    '<div class="writing-body" id="wBody" contenteditable="true" data-placeholder="在这里写……" style="' + fontCss + 'font-size:' + (w.size || 16) + 'px">' + (w.html || '') + '</div>'
+    + '</div>' + (writeUI.matOpen ? writeMatPanel(w) : '') + '</div>' +
     '<div class="row" style="gap:8px;margin-top:20px"><button class="btn small warn" style="flex:1" onclick="deleteWriting(\'' + w.id + '\')">删除这篇</button></div>' +
     '</div>';
 }
@@ -3585,90 +3556,9 @@ function bindWritingEditor(){
   if(body){
     body.addEventListener('input', scheduleWritingSave);
     body.addEventListener('blur', () => saveWriting(false));
-    if(!body.dataset.imgBound){
-      body.dataset.imgBound = '1';
-      body.addEventListener('click', e => {
-        if(e.target && e.target.tagName === 'IMG'){ e.preventDefault(); selectImage(e.target); }
-      });
-    }
   }
   const title = $('#wTitle');
   if(title) title.addEventListener('input', scheduleWritingSave);
-}
-
-let currentImg = null;
-
-function insertWritingImage(){
-  const inp = $('#wImgInput');
-  if(inp) inp.click();
-}
-
-function onWritingImage(e){
-  const f = e.target.files && e.target.files[0];
-  if(!f) return;
-  if(f.size > 2 * 1024 * 1024){ flash('图片太大了，选 2MB 以内的'); return; }
-  const reader = new FileReader();
-  reader.onload = ev => {
-    const body = $('#wBody');
-    if(!body) return;
-    body.focus();
-    document.execCommand('insertHTML', false, '<img class="rf-img" src="' + ev.target.result + '" style="max-width:100%;display:block;margin:10px 0">');
-    scheduleWritingSave();
-    flash('图片已插入，点图片可调整');
-  };
-  reader.readAsDataURL(f);
-}
-
-function selectImage(img){
-  currentImg = img;
-  const bar = $('#imgBar');
-  if(!bar) return;
-  bar.classList.add('show');
-  const r = img.getBoundingClientRect();
-  const w = 300;
-  bar.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
-  bar.style.top = Math.max(8, r.bottom + 6) + 'px';
-}
-
-function imgWidth(pct){
-  if(!currentImg) return;
-  currentImg.style.width = pct + '%';
-  currentImg.style.maxWidth = '100%';
-  scheduleWritingSave();
-}
-
-function imgAlign(dir){
-  if(!currentImg) return;
-  currentImg.style.float = '';
-  currentImg.style.display = 'block';
-  if(dir === 'left'){ currentImg.style.marginLeft = '0'; currentImg.style.marginRight = 'auto'; }
-  else if(dir === 'center'){ currentImg.style.marginLeft = 'auto'; currentImg.style.marginRight = 'auto'; }
-  else { currentImg.style.marginLeft = 'auto'; currentImg.style.marginRight = '0'; }
-  scheduleWritingSave();
-}
-
-function imgWrap(dir){
-  if(!currentImg) return;
-  if(dir === 'none'){
-    currentImg.style.float = '';
-    currentImg.style.display = 'block';
-    currentImg.style.margin = '10px 0';
-  } else {
-    currentImg.style.display = 'inline';
-    currentImg.style.float = dir;
-    currentImg.style.margin = '6px 12px';
-    currentImg.style.width = '46%';
-  }
-  scheduleWritingSave();
-}
-
-function imgDelete(){
-  if(!currentImg) return;
-  currentImg.remove();
-  currentImg = null;
-  const bar = $('#imgBar');
-  if(bar) bar.classList.remove('show');
-  scheduleWritingSave();
 }
 
 function viewNotes(){
@@ -4997,7 +4887,8 @@ function viewSettings(){
     '<button class="btn small ghost" onclick="openManual()">使用说明</button>') +
     '<section class="card"><h3>外观设置</h3><div class="setting-block"><div class="copy"><strong>主题色</strong><span>深页蓝、原野绿与纸白，随时切换</span></div><div class="theme-row">' +
     [['green','原野绿','#2f6d4f'],['blue','深页蓝','#2563eb'],['paper','纸白','#2c5f9e'],['ink','墨黑','#3a3a36'],['rose','樱粉','#c25e7a'],['sand','沙棕','#a8804e'],['ocean','海盐','#2a7f9e'],['night','夜间','#7fb389']].map(([k,label,color]) => '<button class="theme-swatch ' + (s.theme === k ? 'active' : '') + '" onclick="setTheme(\'' + k + '\')"><i style="--sw:' + color + '"></i>' + label + '</button>').join('') +
-    '<label class="theme-swatch" style="cursor:pointer" title="自定义主题色"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">自定义</label>' +
+    '<label class="theme-swatch" style="cursor:pointer" title="强调色：叠加在当前主题上，夜间主题也能用"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">强调色</label>' +
+    (s.customAccent ? '<button class="theme-swatch" style="cursor:pointer" onclick="setCustomAccent(\'\')">默认</button>' : '') +
     '</div></div>' +
     '<div class="setting-block" style="display:block"><div class="copy"><strong>字号 <span class="pill" style="font-size:calc(9px * var(--fs));padding:2px 6px">全部文字</span></strong><span>拖动滑杆微调，或点击小 / 中 / 大，所有界面文字同步调整。</span></div>' +
     '<div class="font-control"><div class="font-line"><span class="aa">A</span><input class="font-range" id="fontRange" type="range" min="' + FONT_MIN + '" max="' + FONT_MAX + '" step="' + FONT_STEP + '" value="' + s.fontPx + '" oninput="setFontPx(this.value)" aria-label="调整全部文字字号"><span class="aa big">A</span></div>' +
@@ -5020,7 +4911,6 @@ function viewSettings(){
     '<section class="card"><h3>应用</h3><div class="setting-block"><div class="copy"><strong>安卓版下载</strong><span>APK 安装包，离线也能用</span></div>' +
     '<a class="btn small ghost" style="text-decoration:none;display:inline-flex;align-items:center" href="apk/ReadFlow-debug.apk" download="ReadFlow-debug.apk">下载 APK</a></div></section>' +
     '<section class="card"><h3>工具与空间</h3><div class="tools-grid">' +
-    '<button class="tool-btn" onclick="addSampleBooks()"><b>加载样书</b><span>加入几本示例书</span></button>' +
     '<button class="tool-btn" onclick="openDailyPicker()"><b>每日一句</b><span>换一句、管理句子库</span></button>' +
     '<button class="tool-btn" onclick="openSentenceLibrary()"><b>句子库</b><span>' + state.customSentences.length + ' 句自定义句子</span></button>' +
     '<button class="tool-btn" onclick="openScanSheet()"><b>纸条扫描</b><span>拍照或上传，识别后存入摘录</span></button>' +
@@ -5035,7 +4925,7 @@ function viewProfile(){
   const notes = allNotes();
   const withThought = notes.filter(n => (n.thought || '').trim()).length;
   const loggedIn = cloudState.loggedIn;
-  const email = cloudState.email || p.email || (String(cloudState.phone || '').includes('@') ? cloudState.phone : '') || (cloudState.loggedIn ? String(cloudState.phone || '') : '');
+  const email = cloudState.email || p.email || '';
   return '<div class="page">' + pageHero('PROFILE', '我的',
     loggedIn ? '你的阅读身份与足迹。' : '当前以「读者」身份浏览，登录后可保存资料并同步。') +
     '<div class="profile-hero"><div class="profile-avatar">' + (p.avatar ? '<img src="' + esc(p.avatar) + '" alt="">' : (loggedIn ? '读' : '客')) + '</div><div>' +
@@ -5053,7 +4943,7 @@ function viewProfile(){
         (p.avatar ? '<button class="btn plain small" onclick="clearAvatar()">移除</button>' : '') +
         '<input type="file" id="pfAvatarFile" accept="image/*" style="display:none" onchange="pickAvatar(event)">' +
         '</div></div>' +
-        '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">登录账号：' + esc(email || '未获取') + '</div>' +
+        '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">登录邮箱：' + esc(email || '未获取') + '</div>' +
         '<button class="btn" style="width:100%" onclick="saveProfile()">保存资料</button>'
       : '<div class="muted" style="font-size:calc(12px * var(--fs));line-height:1.9;margin-bottom:10px">书籍与笔记保存在本机。登录后可以设置昵称、签名，并同步到手机和电脑。</div>' +
         '<button class="btn" style="width:100%" onclick="openSyncSheet()">登录 / 注册</button>') +
@@ -5106,12 +4996,11 @@ function setTheme(theme){
 }
 
 function setCustomAccent(color){
-  state.settings.customAccent = color;
-  state.settings.theme = 'custom';
+  state.settings.customAccent = color || '';
   applySettings();
   saveState();
   render(true);
-  flash('已应用自定义配色');
+  flash('已应用强调色');
 }
 
 function setFontWeight(w){
@@ -5200,8 +5089,8 @@ window.addEventListener('pagehide', () => {
 
 /* ---------- 启动 ---------- */
 (function boot(){
-  // 每次启动都回到首页，避免停在上次的「同步」页
-  state.view = 'home';
+  // 每次启动都回到书架，避免停在上次的「同步」页
+  state.view = 'shelf';
   // 旧版本可能存着 30 秒这类不在新选项里的值，纠正一下
   if(![60, 90, 120, 180].includes(state.settings.pushSeconds)){
     state.settings.pushSeconds = 90;

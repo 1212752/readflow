@@ -3411,27 +3411,26 @@ function openNoteEditor(id){
   const found = findQuoteById(id);
   if(!found) return;
   const q = found.quote, b = found.book;
-  openSheet('<div class="sheet-head"><h3>编辑笔记</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
-    '<div class="note-card" style="cursor:default"><div class="note-kind">' + (q.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(b ? b.title : '未归档（来自笔记收件箱）') + '</div></div>' +
-    '<div class="field" style="margin-top:12px"><label>笔记原文（可修改）</label><textarea id="noteText" rows="4">' + esc(q.text) + '</textarea></div>' +
-    '<div class="field" style="margin-top:10px"><label>我的想法</label><textarea id="noteThought" rows="4" placeholder="这句话让你想到了什么？">' + esc(q.thought || '') + '</textarea></div>' +
+  openSheet('<div class="sheet-head"><h3>摘录与感想</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="note-card" style="cursor:default"><div class="note-kind">' + (q.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(b ? b.title : '未归档') + '</div>' +
+    '<div class="note-quote">' + (q.type === 'quote' ? '“' + esc(q.text) + '”' : esc(q.text)) + '</div></div>' +
+    '<div class="field" style="margin-top:12px"><label>我的感想</label><textarea id="noteThought" rows="4" placeholder="这句话让你想到了什么？">' + esc(q.thought || '') + '</textarea></div>' +
     '<div class="field"><label>标签（用逗号分隔）</label><input type="text" id="noteTagsInput" value="' + esc((q.tags || []).join(', ')) + '" placeholder="例如：自我, 阅读方法"></div>' +
+    '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:8px">摘录原文保持原样，不可修改；感想和标签随时可以编辑。</div>' +
     '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
-    '<button class="btn" style="flex:1.4" onclick="saveNoteEditor(\'' + q.id + '\')">保存笔记</button></div>');
+    '<button class="btn" style="flex:1.4" onclick="saveNoteEditor(\'' + q.id + '\')">保存</button></div>');
 }
 
 function saveNoteEditor(id){
   const found = findQuoteById(id);
   if(!found) return;
-  const newText = ($('#noteText') && $('#noteText').value || '').trim();
-  if(newText) found.quote.text = newText;
   found.quote.thought = ($('#noteThought').value || '').trim();
   found.quote.tags = [...new Set(($('#noteTagsInput').value || '').split(/[,，、\s]+/).map(x => x.trim()).filter(Boolean))].slice(0, 12);
   found.quote.updatedAt = Date.now();
   saveState();
   closeSheet();
   render(true);
-  flash('笔记已保存');
+  flash('已保存');
 }
 
 function deleteNote(id){

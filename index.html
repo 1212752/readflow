@@ -1421,6 +1421,7 @@ function shelfCardsMarkup(){
   const bookCards = books.map(b => {
     const pct = Math.round((b.progress.percent || 0) * 100);
     const isNote = b.type === 'note';
+    const noteCount = writings().filter(w => w.sourceBookId === b.id).length;
     const sub = isNote
       ? '笔记 · ' + (b.category === 'essay' ? '随笔' : '摘录') + (b.sourceBookId ? ' · 源自原著' : '')
       : esc(b.author || '未知作者') + ' · ' + esc(b.genre || '未分类') + ' · ' + b.chapters.length + ' 章';
@@ -1429,7 +1430,7 @@ function shelfCardsMarkup(){
       '<div class="info"><div class="t">' + esc(b.title) + '</div>' +
       '<div class="by">' + sub + '</div>' +
       '<div class="bar"><i style="width:' + Math.max(2, pct) + '%"></i></div>' +
-      '<div class="meta"><span>' + statusPill(b.status) + '</span><span>' + pct + '% · ' + b.quotes.length + ' 条摘录</span></div>' +
+      '<div class="meta"><span>' + statusPill(b.status) + '</span><span>' + pct + '% · ' + b.quotes.length + ' 条摘录' + (noteCount ? ' · ' + noteCount + ' 篇笔记' : '') + '</span></div>' +
       '</div><button class="more" title="书籍操作" onclick="event.stopPropagation();openBookMenu(\'' + b.id + '\')">···</button></div>';
   }).join('');
   return writingCards + bookCards;
@@ -1520,6 +1521,18 @@ function viewReader(b){
         '<button class="btn small ghost" onclick="copyQuoteById(\'' + q.id + '\')">复制引用</button>' +
         '<button class="btn small ghost" onclick="quoteCardFor(\'' + q.id + '\')">出图</button>' +
         '<button class="btn small warn" onclick="delQuote(\'' + q.id + '\')">删除</button></span></div></div>';
+    });
+  }
+
+  const linkedNotes = writings().filter(w => w.sourceBookId === b.id);
+  if(linkedNotes.length){
+    html += '<div class="between" style="margin:18px 2px 10px"><h2 style="margin:0">本书笔记 · ' + linkedNotes.length + ' 篇</h2></div>';
+    linkedNotes.forEach(w => {
+      const pv = writingPreview(w.html);
+      html += '<div class="writing-item" onclick="openWriting(\'' + w.id + '\')">' +
+        '<h3>' + esc(w.title || '未命名笔记') + '</h3>' +
+        '<p>' + esc(pv || '空白') + '</p>' +
+        '<div class="meta"><span>第 ' + (Number(w.chapter || 0) + 1) + ' 章 · 第 ' + (Number(w.paraIndex || 0) + 1) + ' 段</span><span>' + fmtWriteTime(w.updatedAt) + '</span></div></div>';
     });
   }
 

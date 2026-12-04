@@ -1483,7 +1483,17 @@ function shelfCardsMarkup(){
       '</div>' + (isNote ? '' : '<button class="more" style="right:32px;font-size:calc(11px * var(--fs))" title="写整本书的随笔" onclick="event.stopPropagation();newLinkedEssay(\'' + b.id + '\')">✍</button>') +
       '<button class="more" title="书籍操作" onclick="event.stopPropagation();openBookMenu(\'' + b.id + '\')">···</button></div>';
   }).join('');
-  return writingCards + bookCards;
+  const inboxCount = (state.inbox || []).length;
+  let inboxCard = '';
+  if(shelfUI.kind !== 'original' && inboxCount && shelfUI.status === 'all' && !q){
+    inboxCard = '<div class="book-card" onclick="setView(\'notes\')">' +
+      '<div class="cover-art" style="display:flex;align-items:center;justify-content:center;font-size:30px">📝</div>' +
+      '<div class="info"><div class="t">导入的笔记</div>' +
+      '<div class="by">电子书摘录与批注 · ' + inboxCount + ' 条</div>' +
+      '<div class="meta"><span class="status-pill">笔记</span><span>点击查看</span></div>' +
+      '</div></div>';
+  }
+  return inboxCard + writingCards + bookCards;
 }
 
 function refreshShelfGrid(){

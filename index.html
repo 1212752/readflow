@@ -242,9 +242,9 @@
     --shell-bg:#e9f0e6; --plain:#eff5ec;
   }
   html[data-theme="night"]{
-    --bg:#1b1d21; --card:#24272c; --ink:#e8e4dc; --sub:#9a958c;
-    --line:#33373d; --accent:#7fb389; --accent-soft:#2b3a2f; --accent-2:#8fc79a;
-    --warn:#d9a06a; --shadow:0 8px 24px rgba(0,0,0,.35);
+    --bg:#1b1d21; --card:#24272c; --ink:#f2efe8; --sub:#b3ada2;
+    --line:#3a3f46; --accent:#7fb389; --accent-soft:#2b3a2f; --accent-2:#8fc79a;
+    --warn:#e0a86e; --shadow:0 8px 24px rgba(0,0,0,.35);
     --shell-bg:#131519; --plain:#2a2d33;
   }
   body{font-size:calc(16px * var(--fs)); background:var(--shell-bg);}
@@ -770,6 +770,8 @@ function defaultSettings(){
     fontPx: FONT_DEFAULT,
     fontWeight: 400,
     reduceMotion: false,
+    loginCount: 0,
+    tourDismissed: false,
     statsModules: STAT_MODULE_IDS.slice(),
     statModuleConfig: defaultStatModuleConfig()
   };
@@ -946,6 +948,8 @@ function normalizeState(raw){
       customAccent: String(settings.customAccent || ''),
       fontPx: normalizeFontPx(settings.fontPx),
       reduceMotion: Boolean(settings.reduceMotion),
+      loginCount: Number(settings.loginCount) || 0,
+      tourDismissed: Boolean(settings.tourDismissed),
       statsModules: normalizeStatsModules(settings.statsModules),
       statModuleConfig: normalizeStatModuleConfig(settings.statModuleConfig)
     },
@@ -982,11 +986,11 @@ function applySettings(){
   document.documentElement.style.setProperty('--accent', '');
   document.documentElement.style.setProperty('--accent-2', '');
   document.documentElement.style.setProperty('--accent-soft', '');
-  if(theme === 'custom' && state.settings.customAccent){
+  if(state.settings.customAccent){
     const c = state.settings.customAccent;
     document.documentElement.style.setProperty('--accent', c);
     document.documentElement.style.setProperty('--accent-2', c);
-    document.documentElement.style.setProperty('--accent-soft', 'color-mix(in srgb, ' + c + ' 16%, var(--card))');
+    document.documentElement.style.setProperty('--accent-soft', 'color-mix(in srgb, ' + c + ' 18%, var(--card))');
   }
   document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduced' : 'full';
   document.documentElement.style.setProperty('--fs', String(px / 16));
@@ -1072,10 +1076,59 @@ function demoBook(){
   };
 }
 
+function makeSampleBook(title, author, genre, text){
+  const chapters = splitChapters(text);
+  return {
+    id: uid(), title, author, genre, text, chapters,
+    progress: { chapter: 0, scroll: 0, percent: 0 },
+    status: 'wish',
+    quotes: [], createdAt: Date.now()
+  };
+}
+
 function makeDemoState(){
   const s = defaultState();
   const book = demoBook();
   s.books.push(book);
+  s.books.push(makeSampleBook('史记·项羽本纪（节选）', '司马迁', '历史', `第一章 起兵
+
+项籍者，下相人也，字羽。其季父项梁，梁父即楚将项燕，为秦将王翦所戮者也。
+
+项氏世世为楚将，封于项，故姓项氏。项籍少时，学书不成，去学剑，又不成。
+
+项梁怒之。籍曰：书足以记名姓而已。剑一人敌，不足学，学万人敌。
+
+于是项梁乃教籍兵法，籍大喜，略知其意，又不肯竟学。
+
+第二章 破釜沉舟
+
+项羽已杀卿子冠军，威震楚国，名闻诸侯。乃遣当阳君、蒲将军将卒二万渡河，救钜鹿。
+
+战少利，陈馀复请兵。项羽乃悉引兵渡河，皆沉船，破釜甑，烧庐舍，持三日粮，以示士卒必死，无一还心。
+
+于是至则围王离，与秦军遇，九战，绝其甬道，大破之。`));
+  s.books.push(makeSampleBook('傲慢与偏见（节选）', '简·奥斯汀', '言情', `第一章 一条真理
+
+凡是有钱的单身汉，总想娶位太太，这已经成了一条举世公认的真理。
+
+这条真理已经深深扎根于附近乡绅的心里，所以每当这样的单身汉搬来时，人们就把他看作自己某个女儿理所当然的财产。
+
+第二章 舞会
+
+班纳特先生是最早拜访宾利先生的人之一。他本来一直说不去，可最后却第一个去了。
+
+舞会上，宾利先生很快就和班纳特家的大女儿简跳了两支舞，而他的朋友达西先生却只是站在角落里，谁也没能让他开口。`));
+  s.books.push(makeSampleBook('海底两万里（节选）', '儒勒·凡尔纳', '科幻', `第一章 飞驰的暗礁
+
+一八六六年，海上出现了一件离奇的怪事，这是谁也没有预料到的。
+
+好些大船在海上碰见了一个庞然大物，一个长梭形的东西，有时发出磷光，它的体积比鲸鱼大得多，行动起来也比鲸鱼快得多。
+
+第二章 诺第留斯号
+
+尼摩船长带我参观这艘潜艇。它会潜入海底，又会浮上来，在海洋深处自由穿行，不受风浪影响。
+
+在这片寂静的蓝色世界里，所有的喧嚣都被隔绝在外。`));
   s.activeBookId = book.id;
   const now = new Date();
   const twoDaysAgo = new Date(now); twoDaysAgo.setDate(twoDaysAgo.getDate() - 2); twoDaysAgo.setHours(9, 30, 0, 0);
@@ -1353,7 +1406,7 @@ function viewEmpty(msg){
 }
 
 /* ---------- 书架 ---------- */
-let shelfUI = { q: '', status: 'all', kind: 'all' };
+let shelfUI = { q: '', status: 'all', kind: 'all', genre: 'all' };
 
 function pageHero(eyebrow, title, desc, actions = ''){
   return '<div class="page-hero"><div><div class="eyebrow">' + esc(eyebrow) + '</div>' +
@@ -1381,15 +1434,55 @@ function filteredShelfBooks(){
   return state.books.filter(b => {
     if(shelfUI.kind === 'original' && b.type === 'note') return false;
     if(shelfUI.kind === 'note' && b.type !== 'note') return false;
+    if(shelfUI.genre !== 'all' && (b.genre || '未分类') !== shelfUI.genre) return false;
     if(shelfUI.status !== 'all' && b.status !== shelfUI.status) return false;
     if(!q) return true;
     return [b.title, b.author, ...(b.quotes || []).map(x => x.text)].join(' ').toLowerCase().includes(q);
   });
 }
 
+function allGenres(){
+  const set = new Set();
+  state.books.forEach(b => { if(b.genre) set.add(b.genre); });
+  return Array.from(set).slice(0, 8);
+}
+
+function setShelfGenre(g){
+  shelfUI.genre = g || 'all';
+  render(true);
+}
+
 function setShelfKind(kind){
   shelfUI.kind = ['all', 'original', 'note'].includes(kind) ? kind : 'all';
   render(true);
+}
+
+function tourCard(){
+  return '<div class="card" style="padding:14px 16px;margin:0 0 12px;border-color:#cfe0f5;background:#f3f8ff">' +
+    '<div class="between"><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">👋 新手教程</div>' +
+    '<button class="btn small plain" onclick="dismissTour()">不再显示</button></div>' +
+    '<ol style="margin:10px 0 0 18px;padding:0;font-size:calc(12px * var(--fs));line-height:1.9;color:var(--sub)">' +
+    '<li>书架里已经放了几本样书，点开就能读</li>' +
+    '<li>阅读时<b>拖选一段文字</b>，会弹出「金句 / 重点 / 复制 / 写笔记」</li>' +
+    '<li>书架顶部「第三端导入」可导入电子书和 Kindle 笔记</li>' +
+    '<li>「写点什么」可以写随笔，停手 0.7 秒自动保存</li>' +
+    '<li>「设置」里可以换主题色、字号、字体粗细</li>' +
+    '</ol></div>';
+}
+
+function dismissTour(){
+  state.settings.tourDismissed = true;
+  saveState();
+  render(true);
+  flash('教程已关闭，可在设置里重置');
+}
+
+function resetTour(){
+  state.settings.tourDismissed = false;
+  state.settings.loginCount = 0;
+  saveState();
+  render(true);
+  flash('新手教程已重置');
 }
 
 function syncStrip(){
@@ -1419,6 +1512,9 @@ function viewShelf(){
     '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">写点什么</div>' +
     '<div class="muted" style="font-size:calc(11.5px * var(--fs));margin-top:2px">随笔、想法、读书笔记，随时保存随时改</div></div>' +
     '</div><span class="pill">进入 →</span></div></div>';
+  if(!state.settings.tourDismissed && (Number(state.settings.loginCount) || 0) < 3){
+    html += tourCard();
+  }
   if(s.dailyQuote){
     const dq = getDailyQuote();
     let dt = dq.text;
@@ -1438,6 +1534,13 @@ function viewShelf(){
     [['all', '全部'], ['original', '原著'], ['note', '笔记']].map(([k, label]) =>
       '<button class="status-chip ' + (shelfUI.kind === k ? 'active' : '') + '" onclick="setShelfKind(\'' + k + '\')">' + label + '</button>').join('') +
     '</div>';
+  const genres = allGenres();
+  if(genres.length > 1){
+    html += '<div class="status-chips" style="margin:0 2px 10px;flex-wrap:wrap">' +
+      [['all', '全部分类']].concat(genres.map(g => [g, g])).map(([k, label]) =>
+        '<button class="status-chip ' + (shelfUI.genre === k ? 'active' : '') + '" onclick="setShelfGenre(\'' + k + '\')">' + label + '</button>').join('') +
+      '</div>';
+  }
   if(!state.books.length){
     html += '<div class="empty">书架还是空的。<br>导入一本电子书，或粘贴一段想读的文本。</div>' +
       '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入第一本书</button>';
@@ -2240,6 +2343,7 @@ async function cloudLogin(){
     cloudState.uid = uid || phone;
     cloudState.phone = phone;
     cloudState.loggedIn = true;
+    state.settings.loginCount = (Number(state.settings.loginCount) || 0) + 1;
     cloudState.status = '已连接 · ' + phone.slice(-4);
     saveState();
     render(true);
@@ -2318,6 +2422,7 @@ async function cloudVerify(){
     }catch(e){}
     cloudState.uid = uid || cloudState.email;
     cloudState.loggedIn = true;
+    state.settings.loginCount = (Number(state.settings.loginCount) || 0) + 1;
     cloudState.status = '已连接 · ' + (cloudState.email || '');
     saveState();
     render(true);
@@ -4663,7 +4768,8 @@ function viewSettings(){
     '<button class="btn small ghost" onclick="openManual()">使用说明</button>') +
     '<section class="card"><h3>外观设置</h3><div class="setting-block"><div class="copy"><strong>主题色</strong><span>深页蓝、原野绿与纸白，随时切换</span></div><div class="theme-row">' +
     [['green','原野绿','#2f6d4f'],['blue','深页蓝','#2563eb'],['paper','纸白','#2c5f9e'],['ink','墨黑','#3a3a36'],['rose','樱粉','#c25e7a'],['sand','沙棕','#a8804e'],['ocean','海盐','#2a7f9e'],['night','夜间','#7fb389']].map(([k,label,color]) => '<button class="theme-swatch ' + (s.theme === k ? 'active' : '') + '" onclick="setTheme(\'' + k + '\')"><i style="--sw:' + color + '"></i>' + label + '</button>').join('') +
-    '<label class="theme-swatch" style="cursor:pointer" title="自定义主题色"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">自定义</label>' +
+    '<label class="theme-swatch" style="cursor:pointer" title="强调色：叠加在当前主题上，夜间主题也能用"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">强调色</label>' +
+    (s.customAccent ? '<button class="theme-swatch" style="cursor:pointer" onclick="setCustomAccent(\'\')">默认</button>' : '') +
     '</div></div>' +
     '<div class="setting-block" style="display:block"><div class="copy"><strong>字号 <span class="pill" style="font-size:calc(9px * var(--fs));padding:2px 6px">全部文字</span></strong><span>拖动滑杆微调，或点击小 / 中 / 大，所有界面文字同步调整。</span></div>' +
     '<div class="font-control"><div class="font-line"><span class="aa">A</span><input class="font-range" id="fontRange" type="range" min="' + FONT_MIN + '" max="' + FONT_MAX + '" step="' + FONT_STEP + '" value="' + s.fontPx + '" oninput="setFontPx(this.value)" aria-label="调整全部文字字号"><span class="aa big">A</span></div>' +
@@ -4691,6 +4797,7 @@ function viewSettings(){
     '<button class="tool-btn" onclick="openScanSheet()"><b>纸条扫描</b><span>拍照或上传，识别后存入摘录</span></button>' +
     '<button class="tool-btn" onclick="openSyncSheet()"><b>多端同步</b><span>' + (cloudState.loggedIn ? esc(cloudState.status) : '未连接，点击开启') + '</span></button>' +
     '</div></section>' +
+    '<button class="btn plain small" style="width:100%;margin-top:10px" onclick="resetTour()">重置新手教程</button>' +
     '<div class="about-note">ReadFlow V2 · 融合深页的笔记、统计与封面能力，同时保留电子书阅读、金句引擎、思维导图与离线单文件结构。数据只保存在本机。</div></div>';
 }
 
@@ -4770,12 +4877,11 @@ function setTheme(theme){
 }
 
 function setCustomAccent(color){
-  state.settings.customAccent = color;
-  state.settings.theme = 'custom';
+  state.settings.customAccent = color || '';
   applySettings();
   saveState();
   render(true);
-  flash('已应用自定义配色');
+  flash('已应用强调色');
 }
 
 function setFontWeight(w){

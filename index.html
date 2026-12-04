@@ -211,6 +211,42 @@
     --warn:#b5651d; --shadow:0 8px 24px rgba(60,50,30,.07);
     --shell-bg:#ebe6da; --plain:#f3efe5;
   }
+  html[data-theme="ink"]{
+    --bg:#f6f6f4; --card:#ffffff; --ink:#1d1d1b; --sub:#767670;
+    --line:#e4e4e0; --accent:#3a3a36; --accent-soft:#ececea; --accent-2:#55554f;
+    --warn:#8a6a3a; --shadow:0 8px 24px rgba(20,20,20,.08);
+    --shell-bg:#ececea; --plain:#f1f1ee;
+  }
+  html[data-theme="rose"]{
+    --bg:#fdf6f7; --card:#ffffff; --ink:#3a2a2f; --sub:#8c7379;
+    --line:#f2e3e7; --accent:#c25e7a; --accent-soft:#fbe9ed; --accent-2:#d97a94;
+    --warn:#b5651d; --shadow:0 8px 24px rgba(90,40,60,.08);
+    --shell-bg:#f7eaee; --plain:#fbedf1;
+  }
+  html[data-theme="sand"]{
+    --bg:#faf6ee; --card:#fffdf8; --ink:#3a3328; --sub:#8a8072;
+    --line:#ece4d4; --accent:#a8804e; --accent-soft:#f7efe1; --accent-2:#c09a68;
+    --warn:#b5651d; --shadow:0 8px 24px rgba(80,60,30,.08);
+    --shell-bg:#f0e9da; --plain:#f6f0e4;
+  }
+  html[data-theme="ocean"]{
+    --bg:#f2f8fb; --card:#ffffff; --ink:#1f3440; --sub:#6d8492;
+    --line:#dcebf2; --accent:#2a7f9e; --accent-soft:#e3f2f8; --accent-2:#3f9bbb;
+    --warn:#b5651d; --shadow:0 8px 24px rgba(30,70,90,.08);
+    --shell-bg:#e6f1f6; --plain:#eef6fa;
+  }
+  html[data-theme="forest"]{
+    --bg:#f4f8f3; --card:#ffffff; --ink:#23301f; --sub:#71806b;
+    --line:#dfe9db; --accent:#4a7c4f; --accent-soft:#e8f1e5; --accent-2:#669a6b;
+    --warn:#8a6a3a; --shadow:0 8px 24px rgba(40,70,40,.08);
+    --shell-bg:#e9f0e6; --plain:#eff5ec;
+  }
+  html[data-theme="night"]{
+    --bg:#1b1d21; --card:#24272c; --ink:#e8e4dc; --sub:#9a958c;
+    --line:#33373d; --accent:#7fb389; --accent-soft:#2b3a2f; --accent-2:#8fc79a;
+    --warn:#d9a06a; --shadow:0 8px 24px rgba(0,0,0,.35);
+    --shell-bg:#131519; --plain:#2a2d33;
+  }
   body{font-size:calc(16px * var(--fs)); background:var(--shell-bg);}
   .phone{background:var(--bg);}
   .daily{background:linear-gradient(135deg,var(--accent),var(--accent-2));}
@@ -719,6 +755,7 @@ function defaultSettings(){
     pushQuote: true,
     pushSeconds: 90,
     theme: 'green',
+    customAccent: '',
     fontPx: FONT_DEFAULT,
     fontWeight: 400,
     reduceMotion: false,
@@ -894,7 +931,8 @@ function normalizeState(raw){
       dailyQuote: settings.dailyQuote !== false,
       pushQuote: settings.pushQuote !== false,
       pushSeconds: [60, 90, 120, 180].includes(Number(settings.pushSeconds)) ? Number(settings.pushSeconds) : 90,
-      theme: ['green', 'blue', 'paper'].includes(settings.theme) ? settings.theme : 'green',
+      theme: ['green', 'blue', 'paper', 'ink', 'rose', 'sand', 'ocean', 'night', 'custom'].includes(settings.theme) ? settings.theme : 'green',
+      customAccent: String(settings.customAccent || ''),
       fontPx: normalizeFontPx(settings.fontPx),
       reduceMotion: Boolean(settings.reduceMotion),
       statsModules: normalizeStatsModules(settings.statsModules),
@@ -928,7 +966,17 @@ function loadState(){
 function applySettings(){
   const px = normalizeFontPx(state.settings.fontPx);
   const fw = [300, 400, 500, 600].includes(Number(state.settings.fontWeight)) ? Number(state.settings.fontWeight) : 400;
-  document.documentElement.dataset.theme = state.settings.theme || 'green';
+  const theme = state.settings.theme || 'green';
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.setProperty('--accent', '');
+  document.documentElement.style.setProperty('--accent-2', '');
+  document.documentElement.style.setProperty('--accent-soft', '');
+  if(theme === 'custom' && state.settings.customAccent){
+    const c = state.settings.customAccent;
+    document.documentElement.style.setProperty('--accent', c);
+    document.documentElement.style.setProperty('--accent-2', c);
+    document.documentElement.style.setProperty('--accent-soft', 'color-mix(in srgb, ' + c + ' 16%, var(--card))');
+  }
   document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduced' : 'full';
   document.documentElement.style.setProperty('--fs', String(px / 16));
   document.documentElement.style.setProperty('--fw', String(fw));
@@ -1353,7 +1401,6 @@ function viewShelf(){
   let html = '<div class="page">' + pageHero('YOUR READING ROOM', '我的书架',
     '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
     '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>') + '</div>';
-  html += syncStrip();
   html += '<div class="card" style="padding:14px 16px;margin:0 0 12px;cursor:pointer;border-color:#cfe0f5;background:#f3f8ff" onclick="setView(\'write\')">' +
     '<div class="between"><div class="row" style="gap:10px">' +
     '<span style="font-size:20px;line-height:1">✍️</span>' +
@@ -1391,10 +1438,7 @@ function viewShelf(){
   html += '<div class="book-grid" id="shelfGrid">' + shelfCardsMarkup() + '</div>';
   html += '<div class="divider"></div><div class="row" style="gap:8px">' +
     '<button class="btn plain small" style="flex:1" onclick="exportData()">导出备份</button>' +
-    '<button class="btn plain small" style="flex:1" onclick="setView(\'profile\')">更多设置</button></div>';
-  if(!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())){
-    html += '<a class="btn ghost small" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:8px" href="apk/ReadFlow-debug.apk" download="ReadFlow-debug.apk">📱 下载安卓版（4 MB）</a>';
-  }
+    '<button class="btn plain small" style="flex:1" onclick="setView(\'settings\')">更多设置</button></div>';
   return html;
 }
 
@@ -1523,6 +1567,9 @@ function viewReader(b){
         '<button class="btn small warn" onclick="delQuote(\'' + q.id + '\')">删除</button></span></div></div>';
     });
   }
+
+  html += '<div class="row" style="gap:8px;margin:16px 0 0">' +
+    '<button class="btn ghost small" style="flex:1" onclick="newLinkedEssay(\'' + b.id + '\')">✍️ 写整篇随笔</button></div>';
 
   const linkedNotes = writings().filter(w => w.sourceBookId === b.id);
   if(linkedNotes.length){
@@ -3004,6 +3051,24 @@ function openAnchorNote(bookId, chapter, paraIndex){
   flash('已新建笔记，继续写吧');
 }
 
+function newLinkedEssay(bookId){
+  const b = state.books.find(x => x.id === bookId);
+  if(!b) return;
+  const w = {
+    id: uid(), title: '', html: '', font: '', size: 16,
+    sourceBookId: bookId, chapter: 0, paraIndex: 0,
+    category: 'essay',
+    createdAt: Date.now(), updatedAt: Date.now()
+  };
+  writings().unshift(w);
+  state.writings = writings();
+  saveState();
+  state.editingWriting = w.id;
+  state.view = 'write';
+  render();
+  flash('已新建随笔，关联《' + b.title + '》');
+}
+
 function jumpToSource(id){
   const w = getWriting(id);
   if(!w || !w.sourceBookId) return;
@@ -3015,6 +3080,42 @@ function jumpToSource(id){
   state.editingWriting = null;
   saveState();
   render();
+}
+
+function openLinkBook(wid){
+  const list = state.books.filter(b => b.type !== 'note');
+  const rows = list.length ? list.map(b =>
+    '<div class="writing-item" onclick="linkWritingToBook(\'' + wid + '\',\'' + b.id + '\')">' +
+    '<h3>' + esc(b.title) + '</h3><p>' + esc(b.author || '未知作者') + ' · ' + b.chapters.length + ' 章</p></div>'
+  ).join('') : '<div class="empty">书架里还没有原著，先导入一本吧。</div>';
+  openSheet('<div class="sheet-head"><h3>关联到原著</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="muted" style="font-size:calc(12px * var(--fs));margin-bottom:10px">选择一本原著，这篇笔记会挂到它下面。</div>' +
+    rows +
+    '<button class="btn plain" style="width:100%;margin-top:10px" onclick="unlinkWriting(\'' + wid + '\')">取消关联</button>');
+}
+
+function linkWritingToBook(wid, bid){
+  const w = getWriting(wid);
+  if(!w) return;
+  w.sourceBookId = bid;
+  w.chapter = 0;
+  w.paraIndex = 0;
+  w.updatedAt = Date.now();
+  saveState();
+  closeSheet();
+  render(true);
+  flash('已关联到原著');
+}
+
+function unlinkWriting(wid){
+  const w = getWriting(wid);
+  if(!w) return;
+  w.sourceBookId = null;
+  w.updatedAt = Date.now();
+  saveState();
+  closeSheet();
+  render(true);
+  flash('已取消关联');
 }
 
 function noteSourceBar(w){
@@ -3060,6 +3161,9 @@ function viewWritingEditor(){
     '<button class="btn small ghost" onclick="saveWriting(true)">保存</button>' +
     '</div>' +
     noteSourceBar(w) +
+    '<div class="row" style="gap:8px;margin-bottom:8px">' +
+    '<button class="btn small plain" onclick="openLinkBook(\'' + w.id + '\')">' + (w.sourceBookId ? '更换原著' : '关联原著') + '</button>' +
+    '</div>' +
     '<input class="writing-title" id="wTitle" placeholder="标题" value="' + esc(w.title || '') + '">' +
     '<div class="editor-toolbar">' +
     '<select id="wFont" onchange="applyWritingFont(this.value)">' +
@@ -4447,7 +4551,9 @@ function viewSettings(){
     '字体、主题、推送、数据与使用说明，都在这里。',
     '<button class="btn small ghost" onclick="openManual()">使用说明</button>') +
     '<section class="card"><h3>外观设置</h3><div class="setting-block"><div class="copy"><strong>主题色</strong><span>深页蓝、原野绿与纸白，随时切换</span></div><div class="theme-row">' +
-    [['green','原野绿','#2f6d4f'],['blue','深页蓝','#2563eb'],['paper','纸白','#2c5f9e']].map(([k,label,color]) => '<button class="theme-swatch ' + (s.theme === k ? 'active' : '') + '" onclick="setTheme(\'' + k + '\')"><i style="--sw:' + color + '"></i>' + label + '</button>').join('') + '</div></div>' +
+    [['green','原野绿','#2f6d4f'],['blue','深页蓝','#2563eb'],['paper','纸白','#2c5f9e'],['ink','墨黑','#3a3a36'],['rose','樱粉','#c25e7a'],['sand','沙棕','#a8804e'],['ocean','海盐','#2a7f9e'],['night','夜间','#7fb389']].map(([k,label,color]) => '<button class="theme-swatch ' + (s.theme === k ? 'active' : '') + '" onclick="setTheme(\'' + k + '\')"><i style="--sw:' + color + '"></i>' + label + '</button>').join('') +
+    '<label class="theme-swatch" style="cursor:pointer" title="自定义主题色"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">自定义</label>' +
+    '</div></div>' +
     '<div class="setting-block" style="display:block"><div class="copy"><strong>字号 <span class="pill" style="font-size:calc(9px * var(--fs));padding:2px 6px">全部文字</span></strong><span>拖动滑杆微调，或点击小 / 中 / 大，所有界面文字同步调整。</span></div>' +
     '<div class="font-control"><div class="font-line"><span class="aa">A</span><input class="font-range" id="fontRange" type="range" min="' + FONT_MIN + '" max="' + FONT_MAX + '" step="' + FONT_STEP + '" value="' + s.fontPx + '" oninput="setFontPx(this.value)" aria-label="调整全部文字字号"><span class="aa big">A</span></div>' +
     '<div class="font-bottom"><div class="font-presets">' + FONT_PRESETS.map(p => '<button class="' + (Math.abs(s.fontPx - p.px) < 0.01 ? 'active' : '') + '" data-font-px="' + p.px + '" onclick="setFontPx(' + p.px + ')">' + p.label + '</button>').join('') + '</div><span class="font-readout"><b id="fontReadout">' + s.fontPx.toFixed(1).replace(/\.0$/, '') + '</b> px</span></div></div></div>' +
@@ -4465,6 +4571,9 @@ function viewSettings(){
     '<div class="row" style="gap:7px;margin-top:7px"><button class="btn small plain" style="flex:1" onclick="exportMarkdown()">导出 Markdown</button><button class="btn small plain" style="flex:1" onclick="exportEvents()">行为记录</button></div>' +
     '<button class="btn small warn" style="width:100%;margin-top:7px" onclick="clearAllData()">清空本机数据</button>' +
     '<input type="file" id="fileBackup" accept=".json,application/json" style="display:none" onchange="importData(event)"></section>' +
+    syncStrip() +
+    '<section class="card"><h3>应用</h3><div class="setting-block"><div class="copy"><strong>安卓版下载</strong><span>APK 安装包，离线也能用</span></div>' +
+    '<a class="btn small ghost" style="text-decoration:none;display:inline-flex;align-items:center" href="apk/ReadFlow-debug.apk" download="ReadFlow-debug.apk">下载 APK</a></div></section>' +
     '<section class="card"><h3>工具与空间</h3><div class="tools-grid">' +
     '<button class="tool-btn" onclick="openDailyPicker()"><b>每日一句</b><span>换一句、管理句子库</span></button>' +
     '<button class="tool-btn" onclick="openSentenceLibrary()"><b>句子库</b><span>' + state.customSentences.length + ' 句自定义句子</span></button>' +
@@ -4521,11 +4630,21 @@ function saveProfile(){
 }
 
 function setTheme(theme){
-  state.settings.theme = ['green','blue','paper'].includes(theme) ? theme : 'green';
+  const themes = ['green', 'blue', 'paper', 'ink', 'rose', 'sand', 'ocean', 'night'];
+  state.settings.theme = themes.includes(theme) ? theme : 'green';
   saveState();
   applySettings();
   render(true);
   flash('主题已切换');
+}
+
+function setCustomAccent(color){
+  state.settings.customAccent = color;
+  state.settings.theme = 'custom';
+  applySettings();
+  saveState();
+  render(true);
+  flash('已应用自定义配色');
 }
 
 function setFontWeight(w){

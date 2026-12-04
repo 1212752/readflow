@@ -560,6 +560,22 @@
     .genre-donut{width:92px; height:92px; flex-basis:92px;}
     .genre-donut::after{inset:20px;}
   }
+  /* ===== 写作模块 ===== */
+  .writing-item{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:10px; cursor:pointer; box-shadow:var(--shadow);}
+  .writing-item h3{margin:0 0 6px; font-size:calc(14.5px * var(--fs)); font-weight:700;}
+  .writing-item p{margin:0; font-size:calc(11.5px * var(--fs)); color:var(--sub); line-height:1.7; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  .writing-item .meta{display:flex; justify-content:space-between; font-size:calc(10.5px * var(--fs)); color:var(--sub); margin-top:8px;}
+  .writing-head{position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px; padding:6px 0 10px; background:var(--bg);}
+  .writing-head .saved{flex:1; font-size:calc(11px * var(--fs)); color:var(--sub);}
+  .writing-title{width:100%; border:0; background:transparent; font-size:calc(20px * var(--fs)); font-weight:700; padding:6px 0; outline:none; color:var(--ink); font-family:inherit;}
+  .editor-toolbar{display:flex; flex-wrap:wrap; gap:4px; padding:6px 0 10px; border-bottom:1px solid var(--line); margin-bottom:10px;}
+  .editor-toolbar button{min-width:32px; height:32px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; font-size:calc(12px * var(--fs)); cursor:pointer; padding:0 8px;}
+  .editor-toolbar button:active{background:var(--accent-soft);}
+  .editor-toolbar select{height:32px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; font-size:calc(11.5px * var(--fs)); padding:0 6px; font-family:inherit;}
+  .writing-body{min-height:50vh; outline:none; font-size:calc(16px * var(--fs)); line-height:1.9; color:var(--ink);}
+  .writing-body:empty:before{content:attr(data-placeholder); color:var(--sub);}
+  .writing-body blockquote{border-left:3px solid var(--accent); margin:10px 0; padding:6px 12px; color:var(--sub);}
+  .writing-body ul{padding-left:22px;}
 </style>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 </head>
@@ -574,6 +590,7 @@
 
   <nav class="tabbar" id="tabbar">
     <button class="tab active" data-view="shelf"><b>📚</b>书架</button>
+    <button class="tab" data-view="write"><b>✍️</b>写</button>
     <button class="tab" data-view="read"><b>📖</b>阅读</button>
     <button class="tab" data-view="notes"><b>📝</b>笔记</button>
     <button class="tab" data-view="mind"><b>🕸</b>导图</button>
@@ -722,7 +739,9 @@ function defaultState(){
     statsRange: '90',
     readingSessions: [],
     events: [],
-    inbox: []
+    inbox: [],
+    writings: [],
+    editingWriting: null
   };
 }
 
@@ -1141,12 +1160,14 @@ function activeBook(){
 }
 
 function setView(v){
+  if(state.view === 'write' && state.editingWriting) saveWriting(false);
   stopPush();
   if(state.view === 'read' && v !== 'read') stopReadingSession();
   if(v !== 'notes'){
     notesUI.batch = false;
     notesUI.selected.clear();
   }
+  if(v === 'write') state.editingWriting = null;
   state.view = v;
   saveState();
   render();
@@ -1181,6 +1202,7 @@ function render(keepScroll = false){
     case 'shelf': app.innerHTML = viewShelf(); break;
     case 'read': app.innerHTML = b ? '<div class="page reader-width">' + viewReader(b) + '</div>' : viewEmpty('还没有选书哦，去书架挑一本吧'); break;
     case 'notes': app.innerHTML = viewNotes(); break;
+    case 'write': app.innerHTML = state.editingWriting ? viewWritingEditor() : viewWriteList(); break;
     case 'mind': app.innerHTML = b ? '<div class="page reader-width">' + viewMind(b) + '</div>' : viewEmpty('选一本书，才能开始画导图。'); break;
     case 'stats': app.innerHTML = viewStats(); break;
     case 'profile': app.innerHTML = viewProfile(); break;
@@ -1201,6 +1223,7 @@ function render(keepScroll = false){
     badge.style.background = '#efe9dc';
   }
   if(state.view === 'read' && b && !pushTimer) startPush(b);
+  if(state.view === 'write' && state.editingWriting) bindWritingEditor();
   else if(state.view !== 'read') stopPush();
   if(state.view === 'read' && b) startReadingSession(b.id);
   else stopReadingSession();
@@ -1268,6 +1291,12 @@ function viewShelf(){
     '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
     '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>') + '</div>';
   html += syncStrip();
+  html += '<div class="card" style="padding:14px 16px;margin:0 0 12px;cursor:pointer;border-color:#cfe0f5;background:#f3f8ff" onclick="setView(\'write\')">' +
+    '<div class="between"><div class="row" style="gap:10px">' +
+    '<span style="font-size:20px;line-height:1">✍️</span>' +
+    '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">写点什么</div>' +
+    '<div class="muted" style="font-size:calc(11.5px * var(--fs));margin-top:2px">随笔、想法、读书笔记，随时保存随时改</div></div>' +
+    '</div><span class="pill">进入 →</span></div></div>';
   if(s.dailyQuote){
     const dq = getDailyQuote();
     let dt = dq.text;
@@ -2705,6 +2734,180 @@ function noteMetaLine(n){
 function fmtNoteDate(ts){
   const d = new Date(ts);
   return d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+}
+
+/* =========================================================
+   写作模块：随笔与草稿
+   ========================================================= */
+const WRITING_FONTS = [
+  ['', '默认字体'],
+  ['"Songti SC",STSong,SimSun,serif', '宋体'],
+  ['"PingFang SC","Microsoft YaHei",sans-serif', '黑体'],
+  ['"Kaiti SC",STKaiti,KaiTi,serif', '楷体'],
+  ['"FangSong",STFangsong,FangSong,serif', '仿宋']
+];
+const WRITING_SIZES = [14, 15, 16, 17, 18, 20, 22, 24];
+
+function writings(){
+  if(!Array.isArray(state.writings)) state.writings = [];
+  return state.writings;
+}
+function getWriting(id){ return writings().find(w => w.id === id) || null; }
+
+function newWriting(){
+  const w = { id: uid(), title: '', html: '', font: '', size: 16, createdAt: Date.now(), updatedAt: Date.now() };
+  writings().unshift(w);
+  state.editingWriting = w.id;
+  state.view = 'write';
+  saveState();
+  render();
+}
+
+function openWriting(id){
+  state.editingWriting = id;
+  state.view = 'write';
+  render();
+}
+
+function closeWriting(){
+  saveWriting(false);
+  state.editingWriting = null;
+  state.view = 'write';
+  saveState();
+  render();
+}
+
+function saveWriting(showFlash){
+  const w = getWriting(state.editingWriting);
+  if(!w) return;
+  const titleEl = $('#wTitle'), bodyEl = $('#wBody');
+  if(titleEl) w.title = titleEl.value.trim();
+  if(bodyEl) w.html = bodyEl.innerHTML;
+  w.updatedAt = Date.now();
+  const saved = $('#writeSaved');
+  if(saved) saved.textContent = '已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5);
+  saveState();
+  if(showFlash) flash('已保存');
+}
+
+function deleteWriting(id){
+  if(!confirm('删除这篇？删除后无法恢复。')) return;
+  state.writings = writings().filter(w => w.id !== id);
+  if(state.editingWriting === id) state.editingWriting = null;
+  saveState();
+  render();
+  flash('已删除');
+}
+
+function writingPreview(html){
+  const div = document.createElement('div');
+  div.innerHTML = html || '';
+  return (div.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function fmtWriteTime(ts){
+  const d = new Date(ts || 0);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay
+    ? d.toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5)
+    : (d.getMonth() + 1) + '月' + d.getDate() + '日';
+}
+
+function viewWriteList(){
+  const list = writings().slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  let html = '<div class="page">' + pageHero('WRITE', '写点什么',
+    '想法、随笔、读书笔记，都可以从这里开始。随时保存，随时修改。',
+    '<button class="btn small" onclick="newWriting()">＋ 新建</button>') + '</div>';
+  if(!list.length){
+    html += '<div class="empty">还没有写过东西喵。<br>点「新建」，写下第一句。</div>' +
+      '<button class="btn" style="width:100%" onclick="newWriting()">＋ 开始写作</button>';
+    return html;
+  }
+  html += '<div class="page">';
+  list.forEach(w => {
+    const pv = writingPreview(w.html);
+    html += '<div class="writing-item" onclick="openWriting(\'' + w.id + '\')">' +
+      '<h3>' + esc(w.title || '无标题') + '</h3>' +
+      '<p>' + esc(pv || '空白') + '</p>' +
+      '<div class="meta"><span>' + (pv ? pv.length + ' 字' : '空') + '</span><span>' + fmtWriteTime(w.updatedAt) + '</span></div></div>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function viewWritingEditor(){
+  const w = getWriting(state.editingWriting);
+  if(!w) return viewWriteList();
+  if(w.font == null) w.font = '';
+  if(!w.size) w.size = 16;
+  const fontCss = w.font ? 'font-family:' + w.font + ';' : '';
+  return '<div class="page">' +
+    '<div class="writing-head">' +
+    '<button class="btn small plain" onclick="closeWriting()">← 返回</button>' +
+    '<span class="saved" id="writeSaved">' + (w.updatedAt ? '已保存 ' + fmtWriteTime(w.updatedAt) : '') + '</span>' +
+    '<button class="btn small ghost" onclick="saveWriting(true)">保存</button>' +
+    '</div>' +
+    '<input class="writing-title" id="wTitle" placeholder="标题" value="' + esc(w.title || '') + '">' +
+    '<div class="editor-toolbar">' +
+    '<select id="wFont" onchange="applyWritingFont(this.value)">' +
+    WRITING_FONTS.map(([v, label]) => '<option value="' + esc(v) + '"' + (w.font === v ? ' selected' : '') + '>' + label + '</option>').join('') +
+    '</select>' +
+    '<select id="wSize" onchange="applyWritingSize(+this.value)">' +
+    WRITING_SIZES.map(v => '<option value="' + v + '"' + (Number(w.size) === v ? ' selected' : '') + '>' + v + 'px</option>').join('') +
+    '</select>' +
+    '<button onmousedown="event.preventDefault()" onclick="formatText(\'bold\')" title="加粗"><b>B</b></button>' +
+    '<button onmousedown="event.preventDefault()" onclick="formatText(\'italic\')" title="斜体"><i>I</i></button>' +
+    '<button onmousedown="event.preventDefault()" onclick="formatText(\'underline\')" title="下划线"><u>U</u></button>' +
+    '<button onmousedown="event.preventDefault()" onclick="formatText(\'formatBlock\', \'blockquote\')" title="引用">❝</button>' +
+    '<button onmousedown="event.preventDefault()" onclick="formatText(\'insertUnorderedList\')" title="列表">•</button>' +
+    '<button onmousedown="event.preventDefault()" onclick="formatText(\'removeFormat\')" title="清除格式">Tx</button>' +
+    '</div>' +
+    '<div class="writing-body" id="wBody" contenteditable="true" data-placeholder="在这里写……" style="' + fontCss + 'font-size:' + (w.size || 16) + 'px">' + (w.html || '') + '</div>' +
+    '<div class="row" style="gap:8px;margin-top:20px"><button class="btn small warn" style="flex:1" onclick="deleteWriting(\'' + w.id + '\')">删除这篇</button></div>' +
+    '</div>';
+}
+
+function applyWritingFont(font){
+  const w = getWriting(state.editingWriting); if(!w) return;
+  w.font = font || '';
+  w.updatedAt = Date.now();
+  const body = $('#wBody'); if(body) body.style.fontFamily = font || '';
+  saveState();
+  saveWriting(false);
+}
+
+function applyWritingSize(size){
+  const w = getWriting(state.editingWriting); if(!w) return;
+  w.size = Number(size) || 16;
+  w.updatedAt = Date.now();
+  const body = $('#wBody'); if(body) body.style.fontSize = w.size + 'px';
+  saveState();
+  saveWriting(false);
+}
+
+function formatText(cmd, val){
+  const body = $('#wBody');
+  if(!body) return;
+  body.focus();
+  try{ document.execCommand(cmd, false, val || null); }catch(e){}
+  saveWriting(false);
+}
+
+let writingSaveTimer = null;
+function scheduleWritingSave(){
+  clearTimeout(writingSaveTimer);
+  writingSaveTimer = setTimeout(() => saveWriting(false), 700);
+}
+
+function bindWritingEditor(){
+  const body = $('#wBody');
+  if(body){
+    body.addEventListener('input', scheduleWritingSave);
+    body.addEventListener('blur', () => saveWriting(false));
+  }
+  const title = $('#wTitle');
+  if(title) title.addEventListener('input', scheduleWritingSave);
 }
 
 function viewNotes(){

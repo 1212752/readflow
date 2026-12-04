@@ -429,6 +429,10 @@
   .font-presets{display:flex; gap:3px;}
   .font-presets button{border:1px solid var(--line); background:var(--card); color:var(--sub); border-radius:6px; padding:4px 9px; font-size:calc(10px * var(--fs)); cursor:pointer;}
   .font-presets button.active{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .weight-seg{display:inline-flex; gap:4px; background:var(--plain); border-radius:10px; padding:3px; border:1px solid var(--line);}
+  .weight-seg button{border:0; background:transparent; color:var(--sub); border-radius:8px; padding:6px 13px; font-size:calc(11.5px * var(--fs)); cursor:pointer; font-family:inherit; min-width:46px; transition:background .15s,color .15s;}
+  .weight-seg button:hover{color:var(--ink);}
+  .weight-seg button.active{background:var(--card); color:var(--accent); box-shadow:0 1px 3px rgba(0,0,0,.1); font-weight:600;}
   .font-readout{font-size:calc(9.5px * var(--fs)); color:var(--sub); font-family:var(--mono);}
   .font-readout b{color:var(--accent); font-size:calc(11px * var(--fs));}
   .tools-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:7px; margin-top:9px;}
@@ -4560,7 +4564,7 @@ function viewSettings(){
     '<div class="font-control"><div class="font-line"><span class="aa">A</span><input class="font-range" id="fontRange" type="range" min="' + FONT_MIN + '" max="' + FONT_MAX + '" step="' + FONT_STEP + '" value="' + s.fontPx + '" oninput="setFontPx(this.value)" aria-label="调整全部文字字号"><span class="aa big">A</span></div>' +
     '<div class="font-bottom"><div class="font-presets">' + FONT_PRESETS.map(p => '<button class="' + (Math.abs(s.fontPx - p.px) < 0.01 ? 'active' : '') + '" data-font-px="' + p.px + '" onclick="setFontPx(' + p.px + ')">' + p.label + '</button>').join('') + '</div><span class="font-readout"><b id="fontReadout">' + s.fontPx.toFixed(1).replace(/\.0$/, '') + '</b> px</span></div></div></div>' +
     '<div class="setting-block"><div class="copy"><strong>字体粗细</strong><span>细一点适合长文阅读，粗一点更清楚。</span></div>' +
-    '<div class="segmented">' + [[300,'细'],[400,'常规'],[500,'中等'],[600,'粗']].map(([w,label]) => '<button class="' + (Number(s.fontWeight || 400) === w ? 'active' : '') + '" onclick="setFontWeight(' + w + ')">' + label + '</button>').join('') + '</div></div>' +
+    '<div class="weight-seg">' + [[300,'细'],[400,'常规'],[500,'中等'],[600,'粗']].map(([w,label]) => '<button class="' + (Number(s.fontWeight || 400) === w ? 'active' : '') + '" onclick="setFontWeight(' + w + ')">' + label + '</button>').join('') + '</div></div>' +
     '<div class="setting-block"><div class="copy"><strong>减少动效</strong><span>关闭页面与卡片的过渡动画</span></div><button class="switch" onclick="toggleMotion()" role="switch" aria-checked="' + s.reduceMotion + '"><i style="' + (s.reduceMotion ? 'background:var(--accent)' : '') + '"></i></button></div></section>' +
     '<section class="card"><h3>阅读偏好</h3>' +
     '<div class="sw"><span>显示每日一句</span><label class="switch"><input type="checkbox" ' + (s.dailyQuote ? 'checked' : '') + ' onchange="savePreference(\'dailyQuote\', this.checked)"><i></i></label></div>' +

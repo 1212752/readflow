@@ -168,6 +168,11 @@
   #selbar button{background:rgba(255,255,255,.14); color:#fff; border:0; padding:6px 10px; border-radius:9px; font-size:calc(12px * var(--fs)); cursor:pointer}
   #selbar button.primary{background:var(--accent)}
   #selHint{white-space:nowrap; max-width:120px; overflow:hidden; text-overflow:ellipsis; flex:0 0 auto}
+  #imgBar{position:fixed; display:none; z-index:80; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 8px; box-shadow:0 8px 20px rgba(0,0,0,.16); gap:4px; align-items:center; flex-wrap:wrap; max-width:330px;}
+  #imgBar.show{display:flex}
+  #imgBar span{font-size:calc(11px * var(--fs)); color:var(--sub);}
+  #imgBar button{border:0; background:var(--plain); color:var(--ink); border-radius:6px; padding:4px 8px; font-size:calc(11px * var(--fs)); cursor:pointer; font-family:inherit;}
+  #imgBar button:hover{background:var(--accent-soft); color:var(--accent);}
   /* 金句推送 toast */
   #toast{
     position:absolute; right:15px; top:78px; width:270px; background:#2f2b26; color:#fff;
@@ -660,6 +665,23 @@
     <button onclick="copySelection()">复制</button>
     <button onclick="noteFromSelection()">写笔记</button>
     <button onclick="clearSel()">✕</button>
+  </div>
+
+  <div id="imgBar">
+    <span>宽</span>
+    <button onclick="imgWidth(25)">25%</button>
+    <button onclick="imgWidth(50)">50%</button>
+    <button onclick="imgWidth(75)">75%</button>
+    <button onclick="imgWidth(100)">满宽</button>
+    <span>齐</span>
+    <button onclick="imgAlign('left')">左</button>
+    <button onclick="imgAlign('center')">中</button>
+    <button onclick="imgAlign('right')">右</button>
+    <span>绕</span>
+    <button onclick="imgWrap('none')">不绕</button>
+    <button onclick="imgWrap('left')">左绕</button>
+    <button onclick="imgWrap('right')">右绕</button>
+    <button onclick="imgDelete()" style="color:#c0392b">删除</button>
   </div>
 
   <div id="toast">
@@ -1469,8 +1491,41 @@ function filteredShelfBooks(){
 
 function allGenres(){
   const set = new Set(GENRE_PRESETS);
+  (state.customGenres || []).forEach(g => { if(g) set.add(g); });
   state.books.forEach(b => { if(b.genre) set.add(b.genre); });
-  return Array.from(set).slice(0, 14);
+  return Array.from(set).slice(0, 20);
+}
+
+function openGenreEditor(){
+  const custom = state.customGenres || [];
+  openSheet('<div class="sheet-head"><h3>自定义分类</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="field"><label>新分类</label><input type="text" id="newGenre" placeholder="例如：硬科幻 / 宋史 / 工具书"></div>' +
+    '<button class="btn" style="width:100%;margin-bottom:12px" onclick="addCustomGenre()">添加</button>' +
+    (custom.length
+      ? '<div class="muted" style="margin-bottom:6px">已添加的分类</div>' +
+        custom.map(g => '<div class="row" style="justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)"><span style="font-size:calc(12.5px * var(--fs))">' + esc(g) + '</span><button class="btn small warn" onclick="delCustomGenre(\'' + esc(g).replace(/'/g, "\\'") + '\')">删除</button></div>').join('')
+      : '<div class="muted" style="font-size:calc(11.5px * var(--fs))">还没有自定义分类。添加后会出现在书架的分类栏里。</div>'));
+}
+
+function addCustomGenre(){
+  const el = $('#newGenre');
+  const v = (el && el.value || '').trim().slice(0, 12);
+  if(!v){ flash('先输入分类名'); return; }
+  if(!Array.isArray(state.customGenres)) state.customGenres = [];
+  if(state.customGenres.includes(v)){ flash('这个分类已经有了'); return; }
+  state.customGenres.push(v);
+  saveState();
+  closeSheet();
+  render(true);
+  flash('已添加分类：' + v);
+}
+
+function delCustomGenre(g){
+  state.customGenres = (state.customGenres || []).filter(x => x !== g);
+  saveState();
+  closeSheet();
+  render(true);
+  flash('已删除分类');
 }
 
 function setShelfGenre(g){
@@ -1560,7 +1615,21 @@ function viewHome(){
     html += '<div class="empty" style="padding:24px 10px">书架还没有书。<br>去书架导入一本，或加载几本样书。</div>' +
       '<button class="btn ghost" style="width:100%" onclick="setView(\'shelf\')">去书架</button>';
   }
+  html += '<div class="card" style="margin-top:16px"><div class="between"><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">🔗 网络书源</div>' +
+    '<span class="pill">第三方</span></div>' +
+    '<div class="muted" style="font-size:calc(11.5px * var(--fs));line-height:1.8;margin:6px 0 10px">填入站点地址，新标签打开。内容来自第三方，与本应用无关。</div>' +
+    '<div class="row" style="gap:8px"><input type="url" id="sourceUrl" value="' + esc(s.sourceUrl || 'https://www.biquge.co') + '" placeholder="https://..." style="flex:1;font-size:calc(12px * var(--fs))">' +
+    '<button class="btn small" onclick="openSourceLink()">打开</button></div></div>';
   return html;
+}
+
+function openSourceLink(){
+  const el = $('#sourceUrl');
+  const v = (el && el.value || '').trim();
+  if(!/^https?:\/\//i.test(v)){ flash('地址要以 http:// 或 https:// 开头'); return; }
+  state.settings.sourceUrl = v;
+  saveState();
+  window.open(v, '_blank', 'noopener');
 }
 
 function viewShelf(){
@@ -1583,6 +1652,7 @@ function viewShelf(){
     html += '<div class="status-chips" style="margin:0 2px 10px;flex-wrap:wrap">' +
       [['all', '全部分类']].concat(genres.map(g => [g, g])).map(([k, label]) =>
         '<button class="status-chip ' + (shelfUI.genre === k ? 'active' : '') + '" onclick="setShelfGenre(\'' + k + '\')">' + label + '</button>').join('') +
+      '<button class="status-chip" style="border-style:dashed" onclick="openGenreEditor()">＋ 自定义</button>' +
       '</div>';
   }
   if(!state.books.length){
@@ -3470,6 +3540,8 @@ function viewWritingEditor(){
     '<button onmousedown="event.preventDefault()" onclick="formatText(\'formatBlock\', \'blockquote\')" title="引用">❝</button>' +
     '<button onmousedown="event.preventDefault()" onclick="formatText(\'insertUnorderedList\')" title="列表">•</button>' +
     '<button onmousedown="event.preventDefault()" onclick="formatText(\'removeFormat\')" title="清除格式">Tx</button>' +
+    '<button onmousedown="event.preventDefault()" onclick="insertWritingImage()" title="插入图片">🖼</button>' +
+    '<input type="file" id="wImgInput" accept="image/*" style="display:none" onchange="onWritingImage(event)">' +
     '</div>' +
     '<div class="writing-body" id="wBody" contenteditable="true" data-placeholder="在这里写……" style="' + fontCss + 'font-size:' + (w.size || 16) + 'px">' + (w.html || '') + '</div>' +
     '<div class="row" style="gap:8px;margin-top:20px"><button class="btn small warn" style="flex:1" onclick="deleteWriting(\'' + w.id + '\')">删除这篇</button></div>' +
@@ -3513,9 +3585,90 @@ function bindWritingEditor(){
   if(body){
     body.addEventListener('input', scheduleWritingSave);
     body.addEventListener('blur', () => saveWriting(false));
+    if(!body.dataset.imgBound){
+      body.dataset.imgBound = '1';
+      body.addEventListener('click', e => {
+        if(e.target && e.target.tagName === 'IMG'){ e.preventDefault(); selectImage(e.target); }
+      });
+    }
   }
   const title = $('#wTitle');
   if(title) title.addEventListener('input', scheduleWritingSave);
+}
+
+let currentImg = null;
+
+function insertWritingImage(){
+  const inp = $('#wImgInput');
+  if(inp) inp.click();
+}
+
+function onWritingImage(e){
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  if(f.size > 2 * 1024 * 1024){ flash('图片太大了，选 2MB 以内的'); return; }
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const body = $('#wBody');
+    if(!body) return;
+    body.focus();
+    document.execCommand('insertHTML', false, '<img class="rf-img" src="' + ev.target.result + '" style="max-width:100%;display:block;margin:10px 0">');
+    scheduleWritingSave();
+    flash('图片已插入，点图片可调整');
+  };
+  reader.readAsDataURL(f);
+}
+
+function selectImage(img){
+  currentImg = img;
+  const bar = $('#imgBar');
+  if(!bar) return;
+  bar.classList.add('show');
+  const r = img.getBoundingClientRect();
+  const w = 300;
+  bar.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  bar.style.top = Math.max(8, r.bottom + 6) + 'px';
+}
+
+function imgWidth(pct){
+  if(!currentImg) return;
+  currentImg.style.width = pct + '%';
+  currentImg.style.maxWidth = '100%';
+  scheduleWritingSave();
+}
+
+function imgAlign(dir){
+  if(!currentImg) return;
+  currentImg.style.float = '';
+  currentImg.style.display = 'block';
+  if(dir === 'left'){ currentImg.style.marginLeft = '0'; currentImg.style.marginRight = 'auto'; }
+  else if(dir === 'center'){ currentImg.style.marginLeft = 'auto'; currentImg.style.marginRight = 'auto'; }
+  else { currentImg.style.marginLeft = 'auto'; currentImg.style.marginRight = '0'; }
+  scheduleWritingSave();
+}
+
+function imgWrap(dir){
+  if(!currentImg) return;
+  if(dir === 'none'){
+    currentImg.style.float = '';
+    currentImg.style.display = 'block';
+    currentImg.style.margin = '10px 0';
+  } else {
+    currentImg.style.display = 'inline';
+    currentImg.style.float = dir;
+    currentImg.style.margin = '6px 12px';
+    currentImg.style.width = '46%';
+  }
+  scheduleWritingSave();
+}
+
+function imgDelete(){
+  if(!currentImg) return;
+  currentImg.remove();
+  currentImg = null;
+  const bar = $('#imgBar');
+  if(bar) bar.classList.remove('show');
+  scheduleWritingSave();
 }
 
 function viewNotes(){

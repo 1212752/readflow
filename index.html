@@ -576,6 +576,11 @@
   .writing-body:empty:before{content:attr(data-placeholder); color:var(--sub);}
   .writing-body blockquote{border-left:3px solid var(--accent); margin:10px 0; padding:6px 12px; color:var(--sub);}
   .writing-body ul{padding-left:22px;}
+  .anchor-dot{border:0;background:transparent;color:var(--sub);cursor:pointer;font-size:11px;padding:0 3px;vertical-align:super;opacity:.28;transition:opacity .15s;font-family:inherit}
+  .anchor-dot:hover{opacity:1}
+  .anchor-dot.on{color:var(--accent);opacity:1;font-weight:700}
+  .note-source{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:calc(11.5px * var(--fs));color:var(--accent)}
+  .note-source button{border:0;background:var(--accent);color:#fff;border-radius:8px;padding:4px 10px;font-size:calc(11px * var(--fs));cursor:pointer;font-family:inherit}
 </style>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 </head>
@@ -822,6 +827,10 @@ function normalizeWriting(w){
     html: String(src.html || ''),
     font: String(src.font || ''),
     size: Math.min(30, Math.max(12, Number(src.size) || 16)),
+    sourceBookId: src.sourceBookId ? String(src.sourceBookId) : null,
+    chapter: Math.max(0, Number(src.chapter) || 0),
+    paraIndex: Math.max(0, Number(src.paraIndex) || 0),
+    category: src.category === 'excerpt' ? 'excerpt' : 'essay',
     createdAt: Number(src.createdAt) || Date.now(),
     updatedAt: Number(src.updatedAt) || Date.now()
   };
@@ -1396,6 +1405,7 @@ function shelfCardsMarkup(){
   const q = shelfUI.q.trim().toLowerCase();
   const showWritings = shelfUI.kind !== 'original' && shelfUI.status === 'all';
   const writingCards = showWritings ? writings().filter(w => {
+    if(w.sourceBookId) return false;
     const pv = writingPreview(w.html);
     return !q || (w.title || '').toLowerCase().includes(q) || pv.toLowerCase().includes(q);
   }).map(w => {
@@ -1475,8 +1485,10 @@ function viewReader(b){
   html += '<div class="chapter-title">' + esc(ch.title) + '</div>';
   html += '<div class="prose">';
   const chQuotesAll = b.quotes.filter(q => (q.chapter || 0) === chIndex);
-  paras.forEach(p => {
-    html += '<p>' + renderParaWithHighlights(p, chQuotesAll) + '</p>';
+  paras.forEach((p, pi) => {
+    const hasNote = noteForAnchor(b.id, chIndex, pi);
+    html += '<p data-para="' + pi + '">' + renderParaWithHighlights(p, chQuotesAll) +
+      '<button class="anchor-dot' + (hasNote ? ' on' : '') + '" title="' + (hasNote ? '查看笔记' : '在这一段写笔记') + '" onclick="event.stopPropagation();openAnchorNote(\'' + b.id + '\',' + chIndex + ',' + pi + ')">✎</button></p>';
   });
   html += '</div>';
 
@@ -2893,6 +2905,61 @@ function fmtWriteTime(ts){
     : (d.getMonth() + 1) + '月' + d.getDate() + '日';
 }
 
+function noteForAnchor(bookId, chapter, paraIndex){
+  return writings().find(w => w.sourceBookId === bookId && w.chapter === chapter && w.paraIndex === paraIndex) || null;
+}
+
+function openAnchorNote(bookId, chapter, paraIndex){
+  const existing = noteForAnchor(bookId, chapter, paraIndex);
+  if(existing){
+    state.editingWriting = existing.id;
+    state.view = 'write';
+    render();
+    return;
+  }
+  const b = state.books.find(x => x.id === bookId);
+  const ch = b && b.chapters[chapter];
+  const paras = ch ? ch.body.split(/\n+/).filter(p => p.trim()) : [];
+  const quote = (paras[paraIndex] || '').slice(0, 200);
+  const w = {
+    id: uid(),
+    title: '',
+    html: quote ? '<p>' + esc(quote) + '</p><p><br></p>' : '',
+    font: '', size: 16,
+    sourceBookId: bookId, chapter, paraIndex,
+    category: 'essay',
+    createdAt: Date.now(), updatedAt: Date.now()
+  };
+  writings().unshift(w);
+  state.writings = writings();
+  saveState();
+  state.editingWriting = w.id;
+  state.view = 'write';
+  render();
+  flash('已新建笔记，继续写吧');
+}
+
+function jumpToSource(id){
+  const w = getWriting(id);
+  if(!w || !w.sourceBookId) return;
+  const b = state.books.find(x => x.id === w.sourceBookId);
+  if(!b){ flash('原著已不在书架上'); return; }
+  state.activeBookId = b.id;
+  b.progress.chapter = Math.min(w.chapter || 0, Math.max(0, b.chapters.length - 1));
+  state.view = 'read';
+  state.editingWriting = null;
+  saveState();
+  render();
+}
+
+function noteSourceBar(w){
+  if(!w.sourceBookId) return '';
+  const b = state.books.find(x => x.id === w.sourceBookId);
+  const title = b ? b.title : '（原著已删除）';
+  return '<div class="note-source"><span>原文：' + esc(title) + ' · 第 ' + (Number(w.chapter || 0) + 1) + ' 章 · 第 ' + (Number(w.paraIndex || 0) + 1) + ' 段</span>' +
+    '<button onclick="jumpToSource(\'' + w.id + '\')">回到原文</button></div>';
+}
+
 function viewWriteList(){
   const list = writings().slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   let html = '<div class="page">' + pageHero('WRITE', '写点什么',
@@ -2927,6 +2994,7 @@ function viewWritingEditor(){
     '<span class="saved" id="writeSaved">' + (w.updatedAt ? '已保存 ' + fmtWriteTime(w.updatedAt) : '') + '</span>' +
     '<button class="btn small ghost" onclick="saveWriting(true)">保存</button>' +
     '</div>' +
+    noteSourceBar(w) +
     '<input class="writing-title" id="wTitle" placeholder="标题" value="' + esc(w.title || '') + '">' +
     '<div class="editor-toolbar">' +
     '<select id="wFont" onchange="applyWritingFont(this.value)">' +

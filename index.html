@@ -3761,6 +3761,33 @@ function parseNotes(text){
     if(out.length) return out;
   }
 
+  // 微信读书：◆ 章节 / - 划线 / 想法：xxx
+  if(/◆|个笔记/.test(raw)){
+    let wBook = '', wChapter = '', wCur = null;
+    const wFlush = () => {
+      if(wCur && wCur.text.trim()) push(wCur.text, { book: wBook, src: 'wechat', date: wCur.date, loc: wChapter, thought: wCur.thought });
+      wCur = null;
+    };
+    raw.split('\n').forEach(rawLine => {
+      const t = rawLine.trim();
+      if(!t) return;
+      if(!wBook){
+        const bm = t.match(/^《([^》]{1,60})》/);
+        if(bm){ wBook = bm[1].trim(); return; }
+      }
+      if(/^\d+\s*个?笔记/.test(t)) return;
+      if(/^[◆■▪]/.test(t)){ wFlush(); wChapter = t.replace(/^[◆■▪]+\s*/, '').trim(); return; }
+      const tm = t.match(/^(?:[-–—·•*]\s*)?想法[：:]\s*(.+)$/);
+      if(tm){ if(wCur) wCur.thought = (wCur.thought ? wCur.thought + ' ' : '') + tm[1].trim(); return; }
+      const m = t.match(/^[-–—·•*>]\s*(.+)$/);
+      if(m){ wFlush(); wCur = { text: m[1].trim(), thought: '', date: findDate(t) }; return; }
+      if(wCur){ wCur.text += t; return; }
+      if(/^(作者|出版|出版社|微信读书|独家)/.test(t)) return;
+    });
+    wFlush();
+    if(out.length) return out;
+  }
+
   // 微信读书 / 通用：逐条或按空行
   let buf = [];
   const flush = () => {

@@ -2187,6 +2187,45 @@ async function cloudPushBook(b){
   }
 }
 
+async function cloudPushExtra(){
+  const col = tcbDb.collection(CLOUD_COLLECTION);
+  const doc = {
+    _id: 'extra_' + cloudState.uid,
+    owner: cloudState.uid,
+    docType: 'extra',
+    payload: {
+      __extra: true,
+      writings: writings(),
+      profile: state.profile,
+      anchors: state.anchors || []
+    },
+    updatedAt: Date.now()
+  };
+  try{ await col.doc(doc._id).set({ data: doc }); }
+  catch(e){ await col.add({ data: doc }); }
+}
+
+function mergeWritings(local, remote){
+  const map = new Map();
+  (local || []).forEach(w => map.set(w.id, w));
+  (remote || []).forEach(r => {
+    const w = normalizeWriting(r);
+    const cur = map.get(w.id);
+    if(!cur || (w.updatedAt || 0) > (cur.updatedAt || 0)) map.set(w.id, w);
+  });
+  return Array.from(map.values());
+}
+
+function mergeAnchors(local, remote){
+  const map = new Map();
+  (local || []).forEach(a => map.set(a.id, a));
+  (remote || []).forEach(r => {
+    const a = normalizeAnchor(r);
+    if(a) map.set(a.id, a);
+  });
+  return Array.from(map.values());
+}
+
 function mergeCloudBooks(local, remote){
   const map = new Map();
   local.forEach(b => map.set(b.id, b));
@@ -2218,11 +2257,25 @@ async function cloudSync(){
     cloudState.status = '同步中…';
     render(true);
     const remote = await cloudPull();
-    const remoteBooks = remote.map(d => d && d.payload).filter(b => b && b.id);
+    const remoteBooks = [];
+    let remoteExtra = null;
+    for(const d of remote){
+      const p = d && d.payload;
+      if(!p) continue;
+      if(p.__extra) remoteExtra = p;
+      else if(p.id) remoteBooks.push(p);
+    }
     state.books = mergeCloudBooks(state.books, remoteBooks);
     state.books = state.books.map(normalizeBook);
+    if(remoteExtra){
+      state.writings = mergeWritings(state.writings, remoteExtra.writings || []);
+      state.anchors = mergeAnchors(state.anchors, remoteExtra.anchors || []);
+      const rp = normalizeProfile(remoteExtra.profile);
+      if((rp.updatedAt || 0) >= (state.profile.updatedAt || 0)) state.profile = rp;
+    }
     saveState();
     for(const b of state.books){ await cloudPushBook(b); }
+    await cloudPushExtra();
     cloudState.lastSync = Date.now();
     cloudState.status = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
     flash('同步完成');

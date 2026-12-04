@@ -2299,7 +2299,7 @@ function totalQuotes(){ return state.books.reduce((n, b) => n + b.quotes.length,
    - 冲突：整本书 + 单条笔记都按时间戳取新（LWW）
    ========================================================= */
 let tcbApp = null, tcbAuth = null, tcbDb = null;
-const cloudState = { loggedIn: false, status: '未连接', uid: '', lastSync: 0, busy: false };
+const cloudState = { loggedIn: false, status: '未连接', uid: '', email: '', phone: '', lastSync: 0, busy: false };
 
 function cloudConfigured(){
   return !!CLOUD_ENV && typeof cloudbase !== 'undefined';
@@ -2339,6 +2339,7 @@ async function cloudRestoreSession(){
     }
     cloudState.uid = uid;
     cloudState.phone = (user && (user.phone || user.email)) || uid;
+    cloudState.email = (user && user.email) || (String(cloudState.phone || '').includes('@') ? cloudState.phone : '');
     cloudState.loggedIn = true;
     cloudState.status = '已连接 · ' + String(cloudState.phone).slice(-4);
     return true;
@@ -4843,7 +4844,7 @@ function viewProfile(){
   const notes = allNotes();
   const withThought = notes.filter(n => (n.thought || '').trim()).length;
   const loggedIn = cloudState.loggedIn;
-  const email = cloudState.email || p.email || '';
+  const email = cloudState.email || p.email || (String(cloudState.phone || '').includes('@') ? cloudState.phone : '') || (cloudState.loggedIn ? String(cloudState.phone || '') : '');
   return '<div class="page">' + pageHero('PROFILE', '我的',
     loggedIn ? '你的阅读身份与足迹。' : '当前以「读者」身份浏览，登录后可保存资料并同步。') +
     '<div class="profile-hero"><div class="profile-avatar">' + (p.avatar ? '<img src="' + esc(p.avatar) + '" alt="">' : (loggedIn ? '读' : '客')) + '</div><div>' +
@@ -4861,7 +4862,7 @@ function viewProfile(){
         (p.avatar ? '<button class="btn plain small" onclick="clearAvatar()">移除</button>' : '') +
         '<input type="file" id="pfAvatarFile" accept="image/*" style="display:none" onchange="pickAvatar(event)">' +
         '</div></div>' +
-        '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">登录邮箱：' + esc(email || '未获取') + '</div>' +
+        '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">登录账号：' + esc(email || '未获取') + '</div>' +
         '<button class="btn" style="width:100%" onclick="saveProfile()">保存资料</button>'
       : '<div class="muted" style="font-size:calc(12px * var(--fs));line-height:1.9;margin-bottom:10px">书籍与笔记保存在本机。登录后可以设置昵称、签名，并同步到手机和电脑。</div>' +
         '<button class="btn" style="width:100%" onclick="openSyncSheet()">登录 / 注册</button>') +

@@ -2194,6 +2194,27 @@ function cloudInit(){
   return tcbApp;
 }
 
+async function cloudRestoreSession(){
+  const app = cloudInit();
+  if(!app) return false;
+  try{
+    const s = await tcbAuth.getSession();
+    const session = s && s.data && s.data.session;
+    if(!session) return false;
+    const u = await tcbAuth.getUser();
+    const user = u && u.data && u.data.user;
+    const uid = user && (user.id || user.uid || user.phone || user.email);
+    if(!uid) return false;
+    cloudState.uid = uid;
+    cloudState.phone = (user && (user.phone || user.email)) || uid;
+    cloudState.loggedIn = true;
+    cloudState.status = '已连接 · ' + String(cloudState.phone).slice(-4);
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+
 async function cloudLogin(){
   const app = cloudInit();
   if(!app){ flash('云同步未配置：SDK 未加载'); return false; }
@@ -4814,6 +4835,7 @@ window.addEventListener('pagehide', () => {
   applySettings();
   saveState();
   render();
+  cloudRestoreSession().then(ok => { if(ok) render(); });
 })();
 /* ===== [任务3] 导图可点/可折/可导出 · 摘录导出 MD · 金句卡出图 =====
    适配 V2（六页导航版）：

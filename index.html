@@ -2331,6 +2331,12 @@ async function cloudRestoreSession(){
     const user = u && u.data && u.data.user;
     const uid = user && (user.id || user.uid || user.phone || user.email);
     if(!uid) return false;
+    // 真实校验：能实际读一次云端才算连上，避免「假连接」
+    try{
+      await tcbDb.collection(CLOUD_COLLECTION).where({ owner: uid }).limit(1).get();
+    }catch(probeErr){
+      return false;
+    }
     cloudState.uid = uid;
     cloudState.phone = (user && (user.phone || user.email)) || uid;
     cloudState.loggedIn = true;
@@ -2578,8 +2584,15 @@ async function cloudSync(){
     cloudState.status = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
     flash('同步完成');
   }catch(e){
-    cloudState.status = '同步失败';
-    flash('同步失败：' + ((e && e.message) || e));
+    const msg = String((e && (e.message || e.error)) || e);
+    if(/(token|session|401|403|unauthor|invalid|expired|permission|登录)/i.test(msg)){
+      cloudState.loggedIn = false;
+      cloudState.status = '登录已过期，请重新登录';
+      flash('登录已过期，请重新登录');
+    } else {
+      cloudState.status = '同步失败：' + msg;
+      flash('同步失败：' + msg);
+    }
   }finally{
     cloudState.busy = false;
     render(true);
@@ -2600,9 +2613,10 @@ function viewCloudCard(){
       '<button class="btn" style="width:100%" onclick="cloudVerify()">登录 / 注册</button>' +
       '<div class="muted" style="font-size:calc(11px * var(--fs));margin-top:10px;line-height:1.8">填邮箱 → 收验证码 → 自动注册并登录。<br>三台设备用同一个邮箱登录，数据就会同步。</div></div>';
   }
-  return '<div class="card"><div class="between"><div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">☁️ 云同步 · 已连接</div>' +
+  const bad = /失败|过期|异常/.test(cloudState.status || '');
+  return '<div class="card sync-strip ' + (bad ? 'off' : 'on') + '"><div class="between"><div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">☁️ 云同步 · ' + (bad ? '连接异常' : '已连接') + '</div>' +
     '<div class="muted" style="font-size:calc(12px * var(--fs));margin-top:4px">' + esc(cloudState.status) + '</div></div>' +
-    '<span class="pill ok">在线</span></div>' +
+    '<span class="pill ' + (bad ? '' : 'ok') + '">' + (bad ? '需重登' : '在线') + '</span></div>' +
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="cloudSync()">立即同步</button>' +
     '<button class="btn plain" style="flex:1" onclick="cloudLogout()">退出</button></div></div>';
 }

@@ -1238,6 +1238,19 @@ function filteredShelfBooks(){
   });
 }
 
+function syncStrip(){
+  const online = cloudState.loggedIn;
+  return '<div class="card" style="padding:12px 14px;margin:0 0 12px;cursor:pointer;' +
+    (online ? 'border-color:#b6d8c3;background:#f3faf6' : 'border-color:#eadfbc;background:#fdf8ea') +
+    '" onclick="openSyncSheet()">' +
+    '<div class="between"><div class="row" style="gap:10px">' +
+    '<span style="font-size:20px;line-height:1">' + (online ? '☁️' : '📴') + '</span>' +
+    '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">' + (online ? '云同步已开启' : '云同步未开启') + '</div>' +
+    '<div class="muted" style="font-size:calc(11.5px * var(--fs));margin-top:2px">' +
+    (online ? esc(cloudState.status) : '点击连接，手机和电脑共用一份数据') + '</div></div>' +
+    '</div><span class="pill' + (online ? ' ok' : '') + '">' + (online ? '在线' : '去连接 →') + '</span></div></div>';
+}
+
 function viewShelf(){
   const s = state.settings;
   const reading = state.books.filter(b => b.status === 'reading').length;
@@ -1245,6 +1258,7 @@ function viewShelf(){
   let html = '<div class="page">' + pageHero('YOUR READING ROOM', '我的书架',
     '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
     '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>') + '</div>';
+  html += syncStrip();
   if(s.dailyQuote){
     const dq = getDailyQuote();
     let dt = dq.text;
@@ -2758,10 +2772,10 @@ function openNoteEditor(id){
   const found = findQuoteById(id);
   if(!found) return;
   const q = found.quote, b = found.book;
-  openSheet('<div class="sheet-head"><h3>写想法</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
-    '<div class="note-card" style="cursor:default"><div class="note-kind">' + (q.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(b ? b.title : '未归档（来自笔记收件箱）') + '</div>' +
-    '<div class="note-quote">' + (q.type === 'quote' ? '“' + esc(q.text) + '”' : esc(q.text)) + '</div></div>' +
-    '<div class="field" style="margin-top:12px"><label>我的想法</label><textarea id="noteThought" rows="5" placeholder="这句话让你想到了什么？">' + esc(q.thought || '') + '</textarea></div>' +
+  openSheet('<div class="sheet-head"><h3>编辑笔记</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="note-card" style="cursor:default"><div class="note-kind">' + (q.type === 'quote' ? '金句摘录' : '重点标记') + ' · ' + esc(b ? b.title : '未归档（来自笔记收件箱）') + '</div></div>' +
+    '<div class="field" style="margin-top:12px"><label>笔记原文（可修改）</label><textarea id="noteText" rows="4">' + esc(q.text) + '</textarea></div>' +
+    '<div class="field" style="margin-top:10px"><label>我的想法</label><textarea id="noteThought" rows="4" placeholder="这句话让你想到了什么？">' + esc(q.thought || '') + '</textarea></div>' +
     '<div class="field"><label>标签（用逗号分隔）</label><input type="text" id="noteTagsInput" value="' + esc((q.tags || []).join(', ')) + '" placeholder="例如：自我, 阅读方法"></div>' +
     '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
     '<button class="btn" style="flex:1.4" onclick="saveNoteEditor(\'' + q.id + '\')">保存笔记</button></div>');
@@ -2770,6 +2784,8 @@ function openNoteEditor(id){
 function saveNoteEditor(id){
   const found = findQuoteById(id);
   if(!found) return;
+  const newText = ($('#noteText') && $('#noteText').value || '').trim();
+  if(newText) found.quote.text = newText;
   found.quote.thought = ($('#noteThought').value || '').trim();
   found.quote.tags = [...new Set(($('#noteTagsInput').value || '').split(/[,，、\s]+/).map(x => x.trim()).filter(Boolean))].slice(0, 12);
   found.quote.updatedAt = Date.now();
@@ -4031,7 +4047,7 @@ function viewProfile(){
     '<button class="tool-btn" onclick="openDailyPicker()"><b>每日一句</b><span>换一句、管理句子库</span></button>' +
     '<button class="tool-btn" onclick="openSentenceLibrary()"><b>句子库</b><span>' + state.customSentences.length + ' 句自定义句子</span></button>' +
     '<button class="tool-btn" onclick="openScanSheet()"><b>纸条扫描</b><span>拍照或上传，识别后存入摘录</span></button>' +
-    '<button class="tool-btn" onclick="openSyncSheet()"><b>多端同步</b><span>导出 / 导入，接口已预留</span></button>' +
+    '<button class="tool-btn" onclick="openSyncSheet()"><b>多端同步</b><span>' + (cloudState.loggedIn ? esc(cloudState.status) : '未连接，点击开启') + '</span></button>' +
     '</div></section>' +
     '<div class="about-note">ReadFlow V2 · 融合深页的笔记、统计与封面能力，同时保留电子书阅读、金句引擎、思维导图与离线单文件结构。数据只保存在本机。</div></div>';
 }

@@ -2487,8 +2487,12 @@ async function cloudPushBook(b){
   const doc = { _id: b.id, owner: cloudState.uid, payload: b, updatedAt: bookTime(b) };
   try{
     await col.doc(b.id).set({ data: doc });
-  }catch(e){
-    await col.add({ data: doc });
+  }catch(e1){
+    try{
+      await col.add({ data: doc });
+    }catch(e2){
+      throw new Error('上传《' + b.title + '》失败：' + ((e2 && e2.message) || e2));
+    }
   }
 }
 
@@ -2581,9 +2585,11 @@ async function cloudSync(){
     saveState();
     for(const b of state.books){ await cloudPushBook(b); }
     await cloudPushExtra();
+    let cloudCount = 0;
+    try{ cloudCount = (await cloudPull()).length; }catch(e){ cloudCount = -1; }
     cloudState.lastSync = Date.now();
-    cloudState.status = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
-    flash('同步完成');
+    cloudState.status = '已同步 · 云端 ' + cloudCount + ' 条 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    flash('同步完成，云端 ' + cloudCount + ' 条记录');
   }catch(e){
     const msg = String((e && (e.message || e.error)) || e);
     if(/(token|session|401|403|unauthor|invalid|expired|permission|登录)/i.test(msg)){

@@ -65,6 +65,8 @@
     background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
     padding:14px 16px; box-shadow:var(--shadow); margin-bottom:12px;
   }
+  .shelf-promo{border-color:#cfe0f5; background:#f3f8ff;}
+  html[data-theme="night"] .shelf-promo{background:var(--card); border-color:var(--line);}
   .card h3{margin:0 0 6px; font-size:calc(15px * var(--fs))}
   .muted{color:var(--sub); font-size:calc(12.5px * var(--fs)); line-height:1.6}
   .row{display:flex; align-items:center; gap:8px}
@@ -1458,7 +1460,7 @@ function setShelfKind(kind){
 }
 
 function tourCard(){
-  return '<div class="card" style="padding:14px 16px;margin:0 0 12px;border-color:#cfe0f5;background:#f3f8ff">' +
+  return '<div class="card shelf-promo" style="padding:14px 16px;margin:0 0 12px">' +
     '<div class="between"><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">👋 新手教程</div>' +
     '<button class="btn small plain" onclick="dismissTour()">不再显示</button></div>' +
     '<ol style="margin:10px 0 0 18px;padding:0;font-size:calc(12px * var(--fs));line-height:1.9;color:var(--sub)">' +
@@ -1506,7 +1508,7 @@ function viewShelf(){
     '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
     '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>' +
     '<button class="btn small ghost" onclick="openInboxImport()">第三端导入</button>') + '</div>';
-  html += '<div class="card" style="padding:14px 16px;margin:0 0 12px;cursor:pointer;border-color:#cfe0f5;background:#f3f8ff" onclick="setView(\'write\')">' +
+  html += '<div class="card shelf-promo" style="padding:14px 16px;margin:0 0 12px;cursor:pointer" onclick="setView(\'write\')">' +
     '<div class="between"><div class="row" style="gap:10px">' +
     '<span style="font-size:20px;line-height:1">✍️</span>' +
     '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">写点什么</div>' +

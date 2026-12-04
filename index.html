@@ -986,7 +986,7 @@ function applySettings(){
   document.documentElement.style.setProperty('--accent', '');
   document.documentElement.style.setProperty('--accent-2', '');
   document.documentElement.style.setProperty('--accent-soft', '');
-  if(state.settings.customAccent){
+  if(theme === 'custom' && state.settings.customAccent){
     const c = state.settings.customAccent;
     document.documentElement.style.setProperty('--accent', c);
     document.documentElement.style.setProperty('--accent-2', c);
@@ -4768,8 +4768,7 @@ function viewSettings(){
     '<button class="btn small ghost" onclick="openManual()">使用说明</button>') +
     '<section class="card"><h3>外观设置</h3><div class="setting-block"><div class="copy"><strong>主题色</strong><span>深页蓝、原野绿与纸白，随时切换</span></div><div class="theme-row">' +
     [['green','原野绿','#2f6d4f'],['blue','深页蓝','#2563eb'],['paper','纸白','#2c5f9e'],['ink','墨黑','#3a3a36'],['rose','樱粉','#c25e7a'],['sand','沙棕','#a8804e'],['ocean','海盐','#2a7f9e'],['night','夜间','#7fb389']].map(([k,label,color]) => '<button class="theme-swatch ' + (s.theme === k ? 'active' : '') + '" onclick="setTheme(\'' + k + '\')"><i style="--sw:' + color + '"></i>' + label + '</button>').join('') +
-    '<label class="theme-swatch" style="cursor:pointer" title="强调色：叠加在当前主题上，夜间主题也能用"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">强调色</label>' +
-    (s.customAccent ? '<button class="theme-swatch" style="cursor:pointer" onclick="setCustomAccent(\'\')">默认</button>' : '') +
+    '<label class="theme-swatch" style="cursor:pointer" title="自定义主题色"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">自定义</label>' +
     '</div></div>' +
     '<div class="setting-block" style="display:block"><div class="copy"><strong>字号 <span class="pill" style="font-size:calc(9px * var(--fs));padding:2px 6px">全部文字</span></strong><span>拖动滑杆微调，或点击小 / 中 / 大，所有界面文字同步调整。</span></div>' +
     '<div class="font-control"><div class="font-line"><span class="aa">A</span><input class="font-range" id="fontRange" type="range" min="' + FONT_MIN + '" max="' + FONT_MAX + '" step="' + FONT_STEP + '" value="' + s.fontPx + '" oninput="setFontPx(this.value)" aria-label="调整全部文字字号"><span class="aa big">A</span></div>' +
@@ -4877,11 +4876,12 @@ function setTheme(theme){
 }
 
 function setCustomAccent(color){
-  state.settings.customAccent = color || '';
+  state.settings.customAccent = color;
+  state.settings.theme = 'custom';
   applySettings();
   saveState();
   render(true);
-  flash('已应用强调色');
+  flash('已应用自定义配色');
 }
 
 function setFontWeight(w){

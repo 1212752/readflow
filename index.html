@@ -2103,14 +2103,7 @@ function viewSync(){
     '<div class="row" style="gap:8px;margin-top:8px"><button class="btn plain" style="flex:1" onclick="document.getElementById(\'fileImport\').click()">导入文件</button>' +
     '<button class="btn plain" style="flex:1" onclick="openPasteImport()">粘贴导入</button></div>' +
     '<button class="btn plain small" style="width:100%;margin-top:8px" onclick="exportEvents()">导出行为记录 · ' + ((state.events || []).length) + ' 条</button>' +
-    '<input type="file" id="fileImport" accept=".json" style="display:none" onchange="importData(event)"></div>' +
-    '<div class="card"><div style="font-weight:700;font-size:calc(13.5px * var(--fs));margin-bottom:6px">三端形态（答辩用）</div>' +
-    '<div class="muted" style="font-size:calc(12px * var(--fs));line-height:2">' +
-    '<span class="pill">手机</span>微信小程序 / 单文件 H5<br>' +
-    '<span class="pill">电脑</span>同一个 HTML，浏览器直接打开<br>' +
-    '<span class="pill">电子书</span>导出 txt / 摘录卡片，墨水屏可读</div></div>' +
-    '<div class="card"><div style="font-weight:700;font-size:calc(13.5px * var(--fs));margin-bottom:6px">后期 AI 扩展点</div>' +
-    '<div class="muted" style="font-size:calc(12px * var(--fs));line-height:2">· 金句抽取 → 换成大模型打分<br>· 导图生成 → LLM 输出树状 JSON<br>· 每日一句 → 结合阅读进度生成个性化推荐</div></div>';
+    '<input type="file" id="fileImport" accept=".json" style="display:none" onchange="importData(event)"></div>';
 }
 
 function totalQuotes(){ return state.books.reduce((n, b) => n + b.quotes.length, 0); }

@@ -1414,7 +1414,7 @@ function viewShelf(){
   let html = '<div class="page">' + pageHero('YOUR READING ROOM', '我的书架',
     '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
     '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>' +
-    '<button class="btn small ghost" onclick="openInboxImport()">导入电子书笔记</button>') + '</div>';
+    '<button class="btn small ghost" onclick="openInboxImport()">第三端导入</button>') + '</div>';
   html += '<div class="card" style="padding:14px 16px;margin:0 0 12px;cursor:pointer;border-color:#cfe0f5;background:#f3f8ff" onclick="setView(\'write\')">' +
     '<div class="between"><div class="row" style="gap:10px">' +
     '<span style="font-size:20px;line-height:1">✍️</span>' +
@@ -1555,9 +1555,7 @@ function viewReader(b){
   html += '<div class="prose">';
   const chQuotesAll = b.quotes.filter(q => (q.chapter || 0) === chIndex);
   paras.forEach((p, pi) => {
-    const hasNote = noteForAnchor(b.id, chIndex, pi);
-    html += '<p data-para="' + pi + '">' + renderParaWithHighlights(p, chQuotesAll) +
-      '<button class="anchor-dot' + (hasNote ? ' on' : '') + '" title="' + (hasNote ? '查看笔记' : '在这一段写笔记') + '" onclick="event.stopPropagation();openAnchorNote(\'' + b.id + '\',' + chIndex + ',' + pi + ')">✎</button></p>';
+    html += '<p data-para="' + pi + '">' + renderParaWithHighlights(p, chQuotesAll) + '</p>';
   });
   html += '</div>';
 
@@ -1743,6 +1741,7 @@ function delQuote(id){
 let pendingSel = '';
 let pendingKind = '';
 
+let selBarTimer = null;
 function showSelBar(text, kind){
   pendingSel = text;
   pendingKind = kind;
@@ -1754,6 +1753,8 @@ function showSelBar(text, kind){
     hint.textContent = text.length > 12 ? text.slice(0, 12) + '…' : text;
   }
   bar.classList.add('show');
+  clearTimeout(selBarTimer);
+  selBarTimer = setTimeout(() => { clearSel(); }, 6000);
 }
 
 document.addEventListener('pointerup', () => {
@@ -1789,6 +1790,7 @@ document.addEventListener('click', (e) => {
 });
 
 function clearSel(){
+  clearTimeout(selBarTimer);
   pendingSel = '';
   pendingKind = '';
   $('#selbar').classList.remove('show');
@@ -2274,10 +2276,32 @@ async function cloudSendCode(){
     cloudState.email = email;
     cloudState.codeSent = true;
     flash('验证码已发送，请查收邮箱（注意垃圾箱）');
-    render(true);
+    startCodeCountdown();
   }catch(e){
     flash('发送失败：' + ((e && e.message) || e));
   }
+}
+
+let codeCountdown = null;
+function startCodeCountdown(){
+  const btn = $('#codeBtn');
+  if(!btn) return;
+  let n = 60;
+  btn.disabled = true;
+  btn.style.opacity = '.55';
+  btn.textContent = n + ' 秒后重发';
+  clearInterval(codeCountdown);
+  codeCountdown = setInterval(() => {
+    n--;
+    if(n <= 0){
+      clearInterval(codeCountdown);
+      btn.disabled = false;
+      btn.style.opacity = '';
+      btn.textContent = '发送验证码';
+      return;
+    }
+    btn.textContent = n + ' 秒后重发';
+  }, 1000);
 }
 
 async function cloudVerify(){
@@ -2446,7 +2470,7 @@ function viewCloudCard(){
     return '<div class="card"><div style="font-weight:700;font-size:calc(13.5px * var(--fs));margin-bottom:10px">☁️ 云同步 · 登录</div>' +
       '<div class="field"><label>邮箱</label><input type="email" id="cloudEmail" placeholder="you@example.com" value="' + esc(cloudState.email || '') + '"></div>' +
       '<div class="row" style="gap:8px;margin-bottom:10px"><input type="text" id="cloudCode" placeholder="6 位验证码" style="flex:1">' +
-      '<button class="btn ghost small" onclick="cloudSendCode()">发送验证码</button></div>' +
+      '<button class="btn ghost small" id="codeBtn" onclick="cloudSendCode()">发送验证码</button></div>' +
       '<button class="btn" style="width:100%" onclick="cloudVerify()">登录 / 注册</button>' +
       '<div class="muted" style="font-size:calc(11px * var(--fs));margin-top:10px;line-height:1.8">填邮箱 → 收验证码 → 自动注册并登录。<br>三台设备用同一个邮箱登录，数据就会同步。</div></div>';
   }
@@ -3757,6 +3781,7 @@ function openInboxImport(){
     '<div id="inboxList"></div>' +
     '<div class="row" style="gap:8px;margin-top:10px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
     '<button class="btn" style="flex:1.4" onclick="doInboxImport()">导入选中的</button></div>' +
+    '<div class="divider"></div><button class="btn ghost" style="width:100%" onclick="closeSheet();openScanSheet()">📷 纸条扫描（拍照识字）</button>' +
     '<div class="muted" id="inboxPreview" style="font-size:calc(11px * var(--fs));margin-top:8px;line-height:1.7"></div>');
   inboxRefreshPreview();
   const t = $('#inboxText');
@@ -4690,32 +4715,52 @@ function viewProfile(){
     (loggedIn
       ? '<div class="field"><label>昵称</label><input id="pfNick" type="text" value="' + esc(p.nickname) + '" placeholder="你的昵称"></div>' +
         '<div class="field"><label>签名</label><input id="pfSign" type="text" value="' + esc(p.signature) + '" placeholder="一句话介绍自己"></div>' +
-        '<div class="field"><label>头像地址（可选）</label><input id="pfAvatar" type="text" value="' + esc(p.avatar) + '" placeholder="图片 URL"></div>' +
+        '<div class="field"><label>头像</label><div class="row" style="gap:8px">' +
+        '<button class="btn ghost small" onclick="document.getElementById(\'pfAvatarFile\').click()">从本地选择</button>' +
+        (p.avatar ? '<button class="btn plain small" onclick="clearAvatar()">移除</button>' : '') +
+        '<input type="file" id="pfAvatarFile" accept="image/*" style="display:none" onchange="pickAvatar(event)">' +
+        '</div></div>' +
         '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">登录邮箱：' + esc(email || '未获取') + '</div>' +
         '<button class="btn" style="width:100%" onclick="saveProfile()">保存资料</button>'
       : '<div class="muted" style="font-size:calc(12px * var(--fs));line-height:1.9;margin-bottom:10px">书籍与笔记保存在本机。登录后可以设置昵称、签名，并同步到手机和电脑。</div>' +
         '<button class="btn" style="width:100%" onclick="openSyncSheet()">登录 / 注册</button>') +
     '</section>' +
-    '<section class="card"><h3>快捷入口</h3><div class="tools-grid">' +
-    '<button class="tool-btn" onclick="setView(\'write\')"><b>写点什么</b><span>随笔与笔记</span></button>' +
-    '<button class="tool-btn" onclick="setView(\'notes\')"><b>笔记</b><span>所有摘录与想法</span></button>' +
-    '<button class="tool-btn" onclick="setView(\'mind\')"><b>思维导图</b><span>按章节整理</span></button>' +
-    '<button class="tool-btn" onclick="setView(\'stats\')"><b>统计</b><span>阅读数据</span></button>' +
-    '</div></section>' +
     '<div class="about-note">ReadFlow V3 · 读与写分离，原著与笔记互通。</div></div>';
 }
 
 function saveProfile(){
   const p = state.profile;
-  const nick = $('#pfNick'), sign = $('#pfSign'), avatar = $('#pfAvatar');
+  const nick = $('#pfNick'), sign = $('#pfSign');
   if(nick) p.nickname = nick.value.trim().slice(0, 24);
   if(sign) p.signature = sign.value.trim().slice(0, 80);
-  if(avatar) p.avatar = avatar.value.trim();
   p.updatedAt = Date.now();
   state.profile = normalizeProfile(p);
   saveState();
   render(true);
   flash('资料已保存');
+}
+
+function pickAvatar(e){
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  if(f.size > 400 * 1024){ flash('图片太大了，请选 400KB 以内的'); return; }
+  const reader = new FileReader();
+  reader.onload = ev => {
+    state.profile.avatar = String(ev.target.result || '');
+    state.profile.updatedAt = Date.now();
+    saveState();
+    render(true);
+    flash('头像已更新');
+  };
+  reader.readAsDataURL(f);
+}
+
+function clearAvatar(){
+  state.profile.avatar = '';
+  state.profile.updatedAt = Date.now();
+  saveState();
+  render(true);
+  flash('已移除头像');
 }
 
 function setTheme(theme){

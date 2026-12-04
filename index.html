@@ -741,7 +741,9 @@ function defaultState(){
     events: [],
     inbox: [],
     writings: [],
-    editingWriting: null
+    editingWriting: null,
+    anchors: [],
+    profile: normalizeProfile(null)
   };
 }
 
@@ -788,8 +790,12 @@ function normalizeBook(b){
   const chapters = Array.isArray(src.chapters) && src.chapters.length
     ? src.chapters.map(c => ({ title: String(c.title || '未命名章节'), body: String(c.body || '') }))
     : splitChapters(String(src.text || ''));
+  const type = src.type === 'note' ? 'note' : 'original';
   return {
     id: src.id || uid(),
+    type,
+    category: type === 'note' ? (src.category === 'essay' ? 'essay' : 'excerpt') : '',
+    sourceBookId: src.sourceBookId ? String(src.sourceBookId) : null,
     title: String(src.title || '未命名书籍').trim() || '未命名书籍',
     author: String(src.author || '未知作者').trim() || '未知作者',
     text: String(src.text || ''),
@@ -802,7 +808,47 @@ function normalizeBook(b){
     genre: String(src.genre || '未分类').trim().slice(0, 24) || '未分类',
     cover: normalizeCover(src.cover, src.title),
     quotes: (Array.isArray(src.quotes) ? src.quotes : []).map(normalizeQuote).filter(Boolean),
+    thought: String(src.thought || ''),
+    createdAt: Number(src.createdAt) || Date.now(),
+    updatedAt: Number(src.updatedAt) || Date.now()
+  };
+}
+
+function normalizeWriting(w){
+  const src = w && typeof w === 'object' ? w : {};
+  return {
+    id: src.id || uid(),
+    title: String(src.title || '').slice(0, 120),
+    html: String(src.html || ''),
+    font: String(src.font || ''),
+    size: Math.min(30, Math.max(12, Number(src.size) || 16)),
+    createdAt: Number(src.createdAt) || Date.now(),
+    updatedAt: Number(src.updatedAt) || Date.now()
+  };
+}
+
+function normalizeAnchor(a){
+  const src = a && typeof a === 'object' ? a : {};
+  if(!src.bookId || !src.noteId) return null;
+  return {
+    id: src.id || uid(),
+    bookId: String(src.bookId),
+    noteId: String(src.noteId),
+    chapter: Math.max(0, Number(src.chapter) || 0),
+    paraIndex: Math.max(0, Number(src.paraIndex) || 0),
+    quote: String(src.quote || '').slice(0, 200),
     createdAt: Number(src.createdAt) || Date.now()
+  };
+}
+
+function normalizeProfile(p){
+  const src = p && typeof p === 'object' ? p : {};
+  return {
+    nickname: String(src.nickname || '').slice(0, 24),
+    signature: String(src.signature || '').slice(0, 80),
+    avatar: String(src.avatar || ''),
+    email: String(src.email || ''),
+    updatedAt: Number(src.updatedAt) || 0
   };
 }
 
@@ -834,6 +880,9 @@ function normalizeState(raw){
     ...base,
     books,
     inbox,
+    writings: (Array.isArray(p.writings) ? p.writings : []).map(normalizeWriting).filter(Boolean),
+    anchors: (Array.isArray(p.anchors) ? p.anchors : []).map(normalizeAnchor).filter(Boolean),
+    profile: normalizeProfile(p.profile),
     activeBookId: books.some(b => b.id === p.activeBookId) ? p.activeBookId : (books[0]?.id || null),
     settings: {
       dailyQuote: settings.dailyQuote !== false,
@@ -1238,7 +1287,7 @@ function viewEmpty(msg){
 }
 
 /* ---------- 书架 ---------- */
-let shelfUI = { q: '', status: 'all' };
+let shelfUI = { q: '', status: 'all', kind: 'all' };
 
 function pageHero(eyebrow, title, desc, actions = ''){
   return '<div class="page-hero"><div><div class="eyebrow">' + esc(eyebrow) + '</div>' +
@@ -1264,10 +1313,17 @@ function statusPill(status){
 function filteredShelfBooks(){
   const q = shelfUI.q.trim().toLowerCase();
   return state.books.filter(b => {
+    if(shelfUI.kind === 'original' && b.type === 'note') return false;
+    if(shelfUI.kind === 'note' && b.type !== 'note') return false;
     if(shelfUI.status !== 'all' && b.status !== shelfUI.status) return false;
     if(!q) return true;
     return [b.title, b.author, ...(b.quotes || []).map(x => x.text)].join(' ').toLowerCase().includes(q);
   });
+}
+
+function setShelfKind(kind){
+  shelfUI.kind = ['all', 'original', 'note'].includes(kind) ? kind : 'all';
+  render(true);
 }
 
 function syncStrip(){
@@ -1312,6 +1368,10 @@ function viewShelf(){
   html += '<div class="shelf-summary"><span><b>' + state.books.length + '</b>本藏书</span>' +
     '<span><b>' + reading + '</b>本在读</span><span><b>' + done + '</b>本读完</span>' +
     '<span><b>' + totalQuotes() + '</b>条摘录</span></div>';
+  html += '<div class="status-chips" style="margin:0 2px 10px">' +
+    [['all', '全部'], ['original', '原著'], ['note', '笔记']].map(([k, label]) =>
+      '<button class="status-chip ' + (shelfUI.kind === k ? 'active' : '') + '" onclick="setShelfKind(\'' + k + '\')">' + label + '</button>').join('') +
+    '</div>';
   if(!state.books.length){
     html += '<div class="empty">书架还是空的。<br>导入一本电子书，或粘贴一段想读的文本。</div>' +
       '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入第一本书</button>';
@@ -1333,19 +1393,38 @@ function viewShelf(){
 
 function shelfCardsMarkup(){
   const books = filteredShelfBooks();
-  if(!books.length){
+  const q = shelfUI.q.trim().toLowerCase();
+  const showWritings = shelfUI.kind !== 'original' && shelfUI.status === 'all';
+  const writingCards = showWritings ? writings().filter(w => {
+    const pv = writingPreview(w.html);
+    return !q || (w.title || '').toLowerCase().includes(q) || pv.toLowerCase().includes(q);
+  }).map(w => {
+    const pv = writingPreview(w.html);
+    return '<div class="book-card" onclick="openWriting(\'' + w.id + '\')">' +
+      '<div class="cover-art" style="display:flex;align-items:center;justify-content:center;font-size:30px">✍️</div>' +
+      '<div class="info"><div class="t">' + esc(w.title || '无标题随笔') + '</div>' +
+      '<div class="by">随笔 · ' + (pv ? pv.length + ' 字' : '空白') + '</div>' +
+      '<div class="meta"><span class="status-pill">随笔</span><span>' + fmtWriteTime(w.updatedAt) + '</span></div>' +
+      '</div></div>';
+  }).join('') : '';
+  if(!books.length && !writingCards){
     return '<div class="note-empty" style="grid-column:1/-1">没有找到匹配的书。<br>换一个关键词，或切换状态筛选。</div>';
   }
-  return books.map(b => {
+  const bookCards = books.map(b => {
     const pct = Math.round((b.progress.percent || 0) * 100);
+    const isNote = b.type === 'note';
+    const sub = isNote
+      ? '笔记 · ' + (b.category === 'essay' ? '随笔' : '摘录') + (b.sourceBookId ? ' · 源自原著' : '')
+      : esc(b.author || '未知作者') + ' · ' + esc(b.genre || '未分类') + ' · ' + b.chapters.length + ' 章';
     return '<div class="book-card" onclick="openBook(\'' + b.id + '\')">' +
       bookCoverMarkup(b) +
       '<div class="info"><div class="t">' + esc(b.title) + '</div>' +
-      '<div class="by">' + esc(b.author || '未知作者') + ' · ' + esc(b.genre || '未分类') + ' · ' + b.chapters.length + ' 章</div>' +
+      '<div class="by">' + sub + '</div>' +
       '<div class="bar"><i style="width:' + Math.max(2, pct) + '%"></i></div>' +
       '<div class="meta"><span>' + statusPill(b.status) + '</span><span>' + pct + '% · ' + b.quotes.length + ' 条摘录</span></div>' +
       '</div><button class="more" title="书籍操作" onclick="event.stopPropagation();openBookMenu(\'' + b.id + '\')">···</button></div>';
   }).join('');
+  return writingCards + bookCards;
 }
 
 function refreshShelfGrid(){

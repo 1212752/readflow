@@ -16,8 +16,14 @@
   body{
     margin:0; background:#eae3d6; color:var(--ink);
     font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    font-weight:var(--fw);
     display:flex; align-items:center; justify-content:center;
   }
+  /* 数字等宽对齐，统计与计数更整齐 */
+  .profile-metric b, .stat-period-kpis b, .notes-batchbar .count, .shelf-summary b,
+  .badge, .pill, .font-readout b, .num { font-variant-numeric:tabular-nums; }
+  /* 表格型列表行距统一 */
+  .setting-block, .sw { align-items:center; }
   .phone{
     position:relative; width:430px; height:min(920px,100vh);
     background:var(--bg); border-radius:34px; overflow:hidden;
@@ -190,7 +196,7 @@
      ReadFlow 2.0 · 融合深页的笔记、统计、封面与字号能力
      ========================================================= */
   :root{
-    --fs:1; --mono:Consolas,"SFMono-Regular",monospace; --serif:"Songti SC",STSong,"Noto Serif SC",Georgia,serif;
+    --fs:1; --fw:400; --mono:Consolas,"SFMono-Regular",monospace; --serif:"Songti SC",STSong,"Noto Serif SC",Georgia,serif;
     --accent-2:#3c8a63; --shell-bg:#eae3d6; --plain:#f1ece1;
   }
   html[data-theme="blue"]{
@@ -695,6 +701,7 @@ function defaultSettings(){
     pushSeconds: 90,
     theme: 'green',
     fontPx: FONT_DEFAULT,
+    fontWeight: 400,
     reduceMotion: false,
     statsModules: STAT_MODULE_IDS.slice(),
     statModuleConfig: defaultStatModuleConfig()
@@ -846,9 +853,11 @@ function loadState(){
 
 function applySettings(){
   const px = normalizeFontPx(state.settings.fontPx);
+  const fw = [300, 400, 500, 600].includes(Number(state.settings.fontWeight)) ? Number(state.settings.fontWeight) : 400;
   document.documentElement.dataset.theme = state.settings.theme || 'green';
   document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduced' : 'full';
   document.documentElement.style.setProperty('--fs', String(px / 16));
+  document.documentElement.style.setProperty('--fw', String(fw));
 }
 
 function saveState(){
@@ -4031,6 +4040,8 @@ function viewProfile(){
     '<div class="setting-block" style="display:block"><div class="copy"><strong>字号 <span class="pill" style="font-size:calc(9px * var(--fs));padding:2px 6px">全部文字</span></strong><span>拖动滑杆微调，或点击小 / 中 / 大，所有界面文字同步调整。</span></div>' +
     '<div class="font-control"><div class="font-line"><span class="aa">A</span><input class="font-range" id="fontRange" type="range" min="' + FONT_MIN + '" max="' + FONT_MAX + '" step="' + FONT_STEP + '" value="' + s.fontPx + '" oninput="setFontPx(this.value)" aria-label="调整全部文字字号"><span class="aa big">A</span></div>' +
     '<div class="font-bottom"><div class="font-presets">' + FONT_PRESETS.map(p => '<button class="' + (Math.abs(s.fontPx - p.px) < 0.01 ? 'active' : '') + '" data-font-px="' + p.px + '" onclick="setFontPx(' + p.px + ')">' + p.label + '</button>').join('') + '</div><span class="font-readout"><b id="fontReadout">' + s.fontPx.toFixed(1).replace(/\.0$/, '') + '</b> px</span></div></div></div>' +
+    '<div class="setting-block"><div class="copy"><strong>字体粗细</strong><span>细一点适合长文阅读，粗一点更清楚。</span></div>' +
+    '<div class="segmented">' + [[300,'细'],[400,'常规'],[500,'中等'],[600,'粗']].map(([w,label]) => '<button class="' + (Number(s.fontWeight || 400) === w ? 'active' : '') + '" onclick="setFontWeight(' + w + ')">' + label + '</button>').join('') + '</div></div>' +
     '<div class="setting-block"><div class="copy"><strong>减少动效</strong><span>关闭页面与卡片的过渡动画</span></div><button class="switch" onclick="toggleMotion()" role="switch" aria-checked="' + s.reduceMotion + '"><i style="' + (s.reduceMotion ? 'background:var(--accent)' : '') + '"></i></button></div></section>' +
     '<section class="card"><h3>阅读偏好</h3>' +
     '<div class="sw"><span>显示每日一句</span><label class="switch"><input type="checkbox" ' + (s.dailyQuote ? 'checked' : '') + ' onchange="savePreference(\'dailyQuote\', this.checked)"><i></i></label></div>' +
@@ -4058,6 +4069,13 @@ function setTheme(theme){
   applySettings();
   render(true);
   flash('主题已切换');
+}
+
+function setFontWeight(w){
+  state.settings.fontWeight = [300, 400, 500, 600].includes(Number(w)) ? Number(w) : 400;
+  saveState();
+  applySettings();
+  render(true);
 }
 
 function setFontPx(v){

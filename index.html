@@ -4374,7 +4374,12 @@ function inboxRefreshPreview(){
 }
 
 function doInboxImport(){
-  if(!inboxPending.length){ flash('先选文件或从 Kindle 读取'); return; }
+  if(!inboxPending.length){
+    const typed = (($('#inboxText') && $('#inboxText').value) || '').trim();
+    if(!typed){ flash('先选文件或从 Kindle 读取'); return; }
+    inboxParseInto(typed, (($('#inboxSource') && $('#inboxSource').value) || '').trim(), (($('#inboxBook') && $('#inboxBook').value) || '').trim());
+    if(!inboxPending.length){ flash('没解析出笔记'); return; }
+  }
   const source = (($('#inboxSource') && $('#inboxSource').value) || '导入').trim();
   const srcFallback = /kindle|剪贴|clippings/i.test(source) ? 'kindle' : (/微信|weread/i.test(source) ? 'wechat' : 'file');
   const bookInput = (($('#inboxBook') && $('#inboxBook').value) || '').trim();
@@ -4385,7 +4390,7 @@ function doInboxImport(){
     if(it.dup){ dup++; return; }
     const fp = noteFingerprint(it.text);
     if(!fp){ return; }
-    state.inbox.push(normalizeInboxNote({ id: uid(), text: it.text, type: 'quote', source, at: now, updatedAt: now, src: it.src || (it.loc ? 'kindle' : srcFallback), book: it.book || bookInput, date: it.date || '', loc: it.loc || '' }));
+    state.inbox.push(normalizeInboxNote({ id: uid(), text: it.text, type: 'quote', source, at: now, updatedAt: now, src: it.src || (it.loc ? 'kindle' : srcFallback), book: it.book || bookInput, date: it.date || '', loc: it.loc || '', thought: it.thought || '' }));
     added++;
   });
   saveState();

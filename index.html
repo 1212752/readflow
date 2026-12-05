@@ -65,6 +65,13 @@
     background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
     padding:14px 16px; box-shadow:var(--shadow); margin-bottom:12px;
   }
+  .shelf-promo{border-color:#cfe0f5; background:#f3f8ff;}
+  html[data-theme="night"] .shelf-promo{background:var(--card); border-color:var(--line);}
+  .sync-strip.on{border-color:#b6d8c3; background:#f3faf6;}
+  .sync-strip.off{border-color:#eadfbc; background:#fdf8ea;}
+  html[data-theme="night"] .sync-strip.on,
+  html[data-theme="night"] .sync-strip.off{background:var(--card); border-color:var(--line);}
+  html[data-theme="night"] .btn.warn{background:#3d3128; color:#e0a86e;}
   .card h3{margin:0 0 6px; font-size:calc(15px * var(--fs))}
   .muted{color:var(--sub); font-size:calc(12.5px * var(--fs)); line-height:1.6}
   .row{display:flex; align-items:center; gap:8px}
@@ -108,6 +115,10 @@
   .prose{font-size:calc(16px * var(--fs)); line-height:2; letter-spacing:.3px; color:#3a352e}
   .prose p{margin:0 0 14px; cursor:text; padding:2px 0; border-radius:6px; transition:.15s}
   .prose p:hover{background:#fffaf0}
+  .prose-img{margin:6px 0 16px; text-align:center}
+  .prose-img img{max-width:100%; max-height:70vh; border-radius:10px; box-shadow:0 2px 12px rgba(0,0,0,.08); cursor:default}
+  .prose-img.missing{font-size:calc(12.5px * var(--fs)); color:var(--sub); padding:10px; border:1px dashed var(--line); border-radius:8px}
+  .prose-img.missing img, .rf-imgviewer img{max-width:92vw; max-height:82vh; border-radius:10px}
   .prose mark{background:#fdf0b8; border-radius:3px; padding:0 2px}
   .prose mark.hl{cursor:pointer}
   .prose mark.hl.type-quote{background:#fdf0b8; box-shadow:inset 0 -2px 0 rgba(200,150,40,.45)}
@@ -818,7 +829,9 @@ function defaultState(){
   };
 }
 
-let state = loadState();
+/* state 延迟到 boot 阶段初始化：loadState 兜底的示例数据依赖
+   文件后段才声明的 SAMPLE_BOOKS，提前调用会因 TDZ 崩溃（首次访问无存档时必现） */
+let state = null;
 let pushTimer = null;
 let readingSession = null;
 
@@ -859,7 +872,14 @@ function normalizeQuote(q){
 function normalizeBook(b){
   const src = b && typeof b === 'object' ? b : {};
   const chapters = Array.isArray(src.chapters) && src.chapters.length
-    ? src.chapters.map(c => ({ title: String(c.title || '未命名章节'), body: String(c.body || '') }))
+    ? src.chapters.map(c => {
+        const ch = { title: String(c.title || '未命名章节'), body: String(c.body || '') };
+        if(Array.isArray(c.images) && c.images.length){
+          const imgs = c.images.filter(im => im && im.id && typeof im.src === 'string' && im.src.startsWith('data:'));
+          if(imgs.length) ch.images = imgs;
+        }
+        return ch;
+      })
     : splitChapters(String(src.text || ''));
   const type = src.type === 'note' ? 'note' : 'original';
   return {
@@ -1192,7 +1212,7 @@ function splitChapters(text){
 
 /* ---------- 句子工具 ---------- */
 function splitSentences(text){
-  return text
+  return stripImgTokens(text)
     .replace(/\r/g, '')
     .split(/(?<=[。！？；!?;])|\n+/)
     .map(s => s.trim())
@@ -1386,6 +1406,7 @@ function render(keepScroll = false){
   applySettings();
   switch(state.view){
     case 'shelf': app.innerHTML = viewShelf(); break;
+    case 'home': app.innerHTML = viewHome(); break;
     case 'read': app.innerHTML = b ? '<div class="page reader-width">' + viewReader(b) + '</div>' : viewEmpty('还没有选书哦，去书架挑一本吧'); break;
     case 'notes': app.innerHTML = viewNotes(); break;
     case 'write': app.innerHTML = state.editingWriting ? viewWritingEditor() : viewWriteList(); break;
@@ -1517,23 +1538,10 @@ function syncStrip(){
     '</div><span class="pill' + (online ? ' ok' : '') + '">' + (online ? '在线' : '去连接 →') + '</span></div></div>';
 }
 
-function viewShelf(){
+
+function viewHome(){
   const s = state.settings;
-  const reading = state.books.filter(b => b.status === 'reading').length;
-  const done = state.books.filter(b => b.status === 'done').length;
-  let html = '<div class="page">' + pageHero('YOUR READING ROOM', '我的书架',
-    '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
-    '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>' +
-    '<button class="btn small ghost" onclick="openInboxImport()">第三端导入</button>') + '</div>';
-  html += '<div class="card" style="padding:14px 16px;margin:0 0 12px;cursor:pointer;border-color:#cfe0f5;background:#f3f8ff" onclick="setView(\'write\')">' +
-    '<div class="between"><div class="row" style="gap:10px">' +
-    '<span style="font-size:20px;line-height:1">✍️</span>' +
-    '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">写点什么</div>' +
-    '<div class="muted" style="font-size:calc(11.5px * var(--fs));margin-top:2px">随笔、想法、读书笔记，随时保存随时改</div></div>' +
-    '</div><span class="pill">进入 →</span></div></div>';
-  if(!state.settings.tourDismissed && (Number(state.settings.loginCount) || 0) < 3){
-    html += tourCard();
-  }
+  let html = '<div class="page">' + pageHero('READFLOW', '首页', '今天，读点什么？') + '</div>';
   if(s.dailyQuote){
     const dq = getDailyQuote();
     let dt = dq.text;
@@ -1546,6 +1554,40 @@ function viewShelf(){
     html += '<div class="daily-card" onclick="openDailyPicker()"><div class="tag">DAILY · 每日一句</div>' +
       '<div class="q">“' + esc(dt) + '”</div><div class="src">—— ' + esc(dq.from) + '</div><span class="hint">点击换一句</span></div>';
   }
+  html += '<div class="card shelf-promo" style="padding:14px 16px;margin:0 0 12px;cursor:pointer" onclick="setView(\'write\')">' +
+    '<div class="between"><div class="row" style="gap:10px">' +
+    '<span style="font-size:20px;line-height:1">✍️</span>' +
+    '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">写点什么</div>' +
+    '<div class="muted" style="font-size:calc(11.5px * var(--fs));margin-top:2px">随笔、想法、读书笔记，随时保存</div></div>' +
+    '</div><span class="pill">进入 →</span></div></div>';
+  if(!s.tourDismissed && (Number(s.loginCount) || 0) < 3) html += tourCard();
+  const reading = state.books.filter(b => b.status === 'reading').slice(0, 3);
+  if(reading.length){
+    html += '<div class="between" style="margin:16px 2px 10px"><h2 style="margin:0">最近在读</h2>' +
+      '<button class="btn small ghost" onclick="setView(\'shelf\')">全部书架</button></div>';
+    html += '<div class="book-grid">' + reading.map(b => {
+      const pct = Math.round((b.progress.percent || 0) * 100);
+      return '<div class="book-card" onclick="openBook(\'' + b.id + '\')">' + bookCoverMarkup(b) +
+        '<div class="info"><div class="t">' + esc(b.title) + '</div>' +
+        '<div class="by">' + esc(b.author || '未知作者') + ' · ' + b.chapters.length + ' 章</div>' +
+        '<div class="bar"><i style="width:' + Math.max(2, pct) + '%"></i></div>' +
+        '<div class="meta"><span>' + statusPill(b.status) + '</span><span>' + pct + '%</span></div></div></div>';
+    }).join('') + '</div>';
+  } else {
+    html += '<div class="empty" style="padding:24px 10px">书架还没有书。<br>去书架导入一本，或加载几本样书。</div>' +
+      '<button class="btn ghost" style="width:100%" onclick="setView(\'shelf\')">去书架</button>';
+  }
+  return html;
+}
+
+function viewShelf(){
+  const s = state.settings;
+  const reading = state.books.filter(b => b.status === 'reading').length;
+  const done = state.books.filter(b => b.status === 'done').length;
+  let html = '<div class="page">' + pageHero('YOUR READING ROOM', '我的书架',
+    '把书放进来，也把读过的痕迹留下来。阅读、摘录、笔记和导图，都在这一页开始。',
+    '<button class="btn small" onclick="openImport()">＋ 导入书籍</button>' +
+    '<button class="btn small ghost" onclick="openInboxImport()">第三端导入</button>') + '</div>';
   html += '<div class="shelf-summary"><span><b>' + state.books.length + '</b>本藏书</span>' +
     '<span><b>' + reading + '</b>本在读</span><span><b>' + done + '</b>本读完</span>' +
     '<span><b>' + totalQuotes() + '</b>条摘录</span></div>';
@@ -1562,7 +1604,8 @@ function viewShelf(){
   }
   if(!state.books.length){
     html += '<div class="empty">书架还是空的。<br>导入一本电子书，或粘贴一段想读的文本。</div>' +
-      '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入第一本书</button>';
+      '<button class="btn" style="width:100%" onclick="openImport()">＋ 导入第一本书</button>' +
+      '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="addSampleBooks()">加载几本样书看看</button>';
     return html;
   }
   html += '<div class="shelf-toolbar"><div class="search-box"><span>⌕</span><input id="shelfSearch" type="text" placeholder="搜索书名、作者或摘录…" value="' + esc(shelfUI.q) + '" oninput="setShelfQuery(this.value)"></div>' +
@@ -1675,6 +1718,16 @@ function viewReader(b){
   html += '<div class="prose">';
   const chQuotesAll = b.quotes.filter(q => (q.chapter || 0) === chIndex);
   paras.forEach((p, pi) => {
+    const im = p.match(/^\s*\[\[IMG:([A-Za-z0-9_-]+)\]\]\s*$/);
+    if(im){
+      const obj = (ch.images || []).find(x => x && x.id === im[1] && x.src);
+      if(obj){
+        html += '<div class="prose-img" data-para="' + pi + '"><img src="' + obj.src + '" alt="插图" loading="lazy" onclick="rfViewImage(this.src)"></div>';
+      }else{
+        html += '<div class="prose-img missing" data-para="' + pi + '">［本章插图未能加载］</div>';
+      }
+      return;
+    }
     html += '<p data-para="' + pi + '">' + renderParaWithHighlights(p, chQuotesAll) + '</p>';
   });
   html += '</div>';
@@ -2090,6 +2143,7 @@ const BAD_TAIL = new Set('句话个些样点条种件次下上里中时后前边
 const KEEP_WORDS = new Set(['金句','语句','句子','书页','对话','章节','页面','层面','方面','事件','时间']);
 
 function keywords(text, n = 6){
+  text = stripImgTokens(text);
   const freq = new Map();
   const add = w => {
     if(!/^[\u4e00-\u9fa5]{2,3}$/.test(w)) return;
@@ -2295,7 +2349,7 @@ function totalQuotes(){ return state.books.reduce((n, b) => n + b.quotes.length,
    - 冲突：整本书 + 单条笔记都按时间戳取新（LWW）
    ========================================================= */
 let tcbApp = null, tcbAuth = null, tcbDb = null;
-const cloudState = { loggedIn: false, status: '未连接', uid: '', lastSync: 0, busy: false };
+const cloudState = { loggedIn: false, status: '未连接', uid: '', email: '', phone: '', lastSync: 0, busy: false };
 
 function cloudConfigured(){
   return !!CLOUD_ENV && typeof cloudbase !== 'undefined';
@@ -2476,8 +2530,12 @@ async function cloudPushBook(b){
   const doc = { _id: b.id, owner: cloudState.uid, payload: b, updatedAt: bookTime(b) };
   try{
     await col.doc(b.id).set({ data: doc });
-  }catch(e){
-    await col.add({ data: doc });
+  }catch(e1){
+    try{
+      await col.add({ data: doc });
+    }catch(e2){
+      throw new Error('上传《' + b.title + '》失败：' + ((e2 && e2.message) || e2));
+    }
   }
 }
 
@@ -2571,11 +2629,18 @@ async function cloudSync(){
     for(const b of state.books){ await cloudPushBook(b); }
     await cloudPushExtra();
     cloudState.lastSync = Date.now();
-    cloudState.status = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
-    flash('同步完成');
+    cloudState.status = '已同步 · 云端 ' + cloudCount + ' 条 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    flash('同步完成，云端 ' + cloudCount + ' 条记录');
   }catch(e){
-    cloudState.status = '同步失败';
-    flash('同步失败：' + ((e && e.message) || e));
+    const msg = String((e && (e.message || e.error)) || e);
+    if(/(token|session|401|403|unauthor|invalid|expired|permission|登录)/i.test(msg)){
+      cloudState.loggedIn = false;
+      cloudState.status = '登录已过期，请重新登录';
+      flash('登录已过期，请重新登录');
+    } else {
+      cloudState.status = '同步失败：' + msg;
+      flash('同步失败：' + msg);
+    }
   }finally{
     cloudState.busy = false;
     render(true);
@@ -2596,9 +2661,10 @@ function viewCloudCard(){
       '<button class="btn" style="width:100%" onclick="cloudVerify()">登录 / 注册</button>' +
       '<div class="muted" style="font-size:calc(11px * var(--fs));margin-top:10px;line-height:1.8">填邮箱 → 收验证码 → 自动注册并登录。<br>三台设备用同一个邮箱登录，数据就会同步。</div></div>';
   }
-  return '<div class="card"><div class="between"><div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">☁️ 云同步 · 已连接</div>' +
+  const bad = /失败|过期|异常/.test(cloudState.status || '');
+  return '<div class="card sync-strip ' + (bad ? 'off' : 'on') + '"><div class="between"><div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">☁️ 云同步 · ' + (bad ? '连接异常' : '已连接') + '</div>' +
     '<div class="muted" style="font-size:calc(12px * var(--fs));margin-top:4px">' + esc(cloudState.status) + '</div></div>' +
-    '<span class="pill ok">在线</span></div>' +
+    '<span class="pill ' + (bad ? '' : 'ok') + '">' + (bad ? '需重登' : '在线') + '</span></div>' +
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="cloudSync()">立即同步</button>' +
     '<button class="btn plain" style="flex:1" onclick="cloudLogout()">退出</button></div></div>';
 }
@@ -2748,7 +2814,7 @@ function openImport(){
     '<div class="row" style="gap:8px;margin-bottom:14px">' +
     '<button class="btn ghost small" onclick="document.getElementById(\'fileTxt\').click()">选择文本文件</button>' +
     '<input type="file" id="fileTxt" accept=".txt,.md,.epub,text/plain,application/epub+zip" style="display:none" onchange="loadTxt(event)">' +
-    '<span class="muted" style="font-size:calc(11px * var(--fs))">支持 .txt / .md / .epub（EPUB 会按章节拆好）</span></div>' +
+    '<span class="muted" style="font-size:calc(11px * var(--fs))">支持 .txt / .md / .epub（EPUB 按章节拆好，插图一并保留）</span></div>' +
     '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
     '<button class="btn" style="flex:1.4" onclick="doImport()">导入书架</button></div>';
   openSheet(html);
@@ -2768,7 +2834,7 @@ async function loadTxt(e){
       $('#impText').value = book.text;
       if(!$('#impTitle').value) $('#impTitle').value = book.title;
       if(!$('#impAuthor').value) $('#impAuthor').value = book.author;
-      flash('已解析《' + book.title + '》共 ' + book.chapters.length + ' 章');
+      flash('已解析《' + book.title + '》共 ' + book.chapters.length + ' 章' + (book.imgCount ? '、' + book.imgCount + ' 幅插图' : ''));
     }catch(err){
       pendingEpub = null;
       flash('这本 EPUB 读不了：' + ((err && err.message) || '格式不支持'));
@@ -2813,6 +2879,86 @@ function epubResolve(base, href){
   return out.join('/');
 }
 
+/* ---------- EPUB 图片支持 ---------- */
+const IMG_TOKEN_RE = /\[\[IMG:[A-Za-z0-9_-]+\]\]/;
+const IMG_TOKEN_ALL_RE = /\s*\[\[IMG:[A-Za-z0-9_-]+\]\]\s*/g;
+
+function stripImgTokens(text){
+  return String(text || '').replace(IMG_TOKEN_ALL_RE, '\n');
+}
+
+function u8ToBase64(u8){
+  let s = '';
+  const CH = 0x8000;
+  for(let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  return btoa(s);
+}
+
+/* 大图用 canvas 压缩（最长边 900px、JPEG 72%），失败则保留原图 */
+function compressDataUrl(src){
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try{
+        const max = 900;
+        const s = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * s));
+        c.height = Math.max(1, Math.round(img.height * s));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.72));
+      }catch(e){ resolve(null); }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function epubImageToDataUrl(entries, path, usedBytes){
+  const d = entries.get(path);
+  if(!d) return null;
+  const ext = ((path.match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+  const mime = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', gif:'image/gif', webp:'image/webp', bmp:'image/bmp', svg:'image/svg+xml' }[ext];
+  if(!mime) return null;
+  if(d.length < 2048 || d.length > 3 * 1024 * 1024) return null; /* 跳过图标与超大图 */
+  const raw = 'data:' + mime + ';base64,' + u8ToBase64(d);
+  usedBytes.value += raw.length;
+  if(ext === 'svg' || d.length < 60 * 1024) return raw; /* svg 文本格式直接保留；小图直接保留 */
+  const c = await compressDataUrl(raw);
+  return c || raw;
+}
+
+/* 从一章的原始 XHTML 中收集插图，返回 {rawWithTokens, images} */
+async function epubCollectImages(raw, chBase, entries, budget){
+  const images = [];
+  const pathToId = new Map();
+  const tasks = [];
+  const seen = new Set();
+  let rawWithTokens = String(raw).replace(/<img\b[^>]*>/gi, tag => {
+    if(budget.count >= 80 || budget.bytes > 2400000) return '\n\n'; /* 每本上限 80 幅 / 约 2.4MB */
+    const s = (tag.match(/\bsrc\s*=\s*"([^"]*)"/i) || tag.match(/\bsrc\s*=\s*'([^']*)'/i) || [])[1];
+    if(!s || /^data:/i.test(s)) return '\n\n';
+    const href = s.replace(/&amp;/g, '&').trim();
+    const path = epubResolve(chBase, href);
+    if(!path || seen.has(path)) return '\n\n';
+    seen.add(path);
+    const id = 'i' + (budget.count + tasks.length + 1) + '_' + Math.random().toString(36).slice(2, 8);
+    const known = pathToId.get(path);
+    if(known){ return '\n\n[[IMG:' + known + ']]\n\n'; }
+    pathToId.set(path, id);
+    tasks.push({ id, path });
+    return '\n\n[[IMG:' + id + ']]\n\n';
+  });
+  for(const t of tasks){
+    const src = await epubImageToDataUrl(entries, t.path, budget);
+    if(src){ images.push({ id: t.id, src }); budget.count++; }
+    else{ /* 图取不出来，把正文里的占位标记去掉 */
+      rawWithTokens = rawWithTokens.replace(new RegExp('\\[\\[IMG:' + t.id + '\\]\\]', 'g'), '');
+    }
+  }
+  return { rawWithTokens, images };
+}
+
 async function epubToBook(file){
   const u8 = new Uint8Array(await file.arrayBuffer());
   const entries = await unzipEntries(u8);
@@ -2848,24 +2994,39 @@ async function epubToBook(file){
   while((m = refRe.exec(opf))) spine.push(m[1]);
   const chapters = [];
   let total = 0;
+  const budget = { count: 0, bytes: 0 };
   for(const id of spine){
     const it = manifest[id];
     if(!it) continue;
     if(!/\.x?html?$/i.test(it.href) && !/xml$/.test(it.type)) continue;
-    const raw = textOf(epubResolve(dir, it.href));
+    const chPath = epubResolve(dir, it.href);
+    const raw = textOf(chPath);
     if(!raw) continue;
-    const body = epubXmlText(raw);
+    const chBase = chPath.includes('/') ? chPath.slice(0, chPath.lastIndexOf('/') + 1) : '';
+    let rawForText = raw;
+    let chImages = null;
+    if(/<img\b/i.test(raw) && budget.bytes <= 2400000){
+      try{
+        const collected = await epubCollectImages(raw, chBase, entries, budget);
+        rawForText = collected.rawWithTokens;
+        if(collected.images.length) chImages = collected.images;
+      }catch(e){}
+    }
+    const body = epubXmlText(rawForText);
     if(!body || body.length < 20) continue;
     const h = raw.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i);
     const t = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const ct = epubXmlText((h && h[1]) || (t && t[1]) || '') || ('第 ' + (chapters.length + 1) + ' 节');
-    chapters.push({ title: ct.slice(0, 40), body });
+    const chObj = { title: ct.slice(0, 40), body };
+    if(chImages) chObj.images = chImages;
+    chapters.push(chObj);
     total += body.length;
     if(total > 4000000) break;
   }
   if(!chapters.length) throw new Error('这本书里没解析出正文');
-  const text = chapters.map(c => c.title + '\n\n' + c.body).join('\n\n');
-  return { title, author, text, chapters };
+  const imgCount = chapters.reduce((n, c) => n + ((c.images && c.images.length) || 0), 0);
+  const text = chapters.map(c => c.title + '\n\n' + stripImgTokens(c.body)).join('\n\n');
+  return { title, author, text, chapters, imgCount };
 }
 
 function doImport(){
@@ -2892,7 +3053,8 @@ function doImport(){
   pendingEpub = null;
   saveState();
   closeSheet();
-  flash('《' + book.title + '》已上架，共 ' + book.chapters.length + ' 章');
+  const nImgs = book.chapters.reduce((n, c) => n + ((c.images && c.images.length) || 0), 0);
+  flash('《' + book.title + '》已上架，共 ' + book.chapters.length + ' 章' + (nImgs ? '、' + nImgs + ' 幅插图' : ''));
   state.view = 'shelf';
   render();
 }
@@ -2981,15 +3143,25 @@ function removeBook(id){
   flash('已移出书架');
 }
 
+const GENRE_PRESETS = ['文学', '历史', '言情', '科幻', '悬疑', '社科', '哲学', '心理', '经济', '科普', '传记', '艺术', '阅读方法'];
+
 function openBookInfoEditor(id){
   const b = state.books.find(x => x.id === id);
   if(!b) return;
   openSheet('<div class="sheet-head"><h3>编辑书籍</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
     '<div class="field"><label>书名</label><input type="text" id="editBookTitle" value="' + esc(b.title) + '"></div>' +
     '<div class="field"><label>作者</label><input type="text" id="editBookAuthor" value="' + esc(b.author) + '"></div>' +
-    '<div class="field"><label>类型</label><input type="text" id="editBookGenre" value="' + esc(b.genre || '未分类') + '" placeholder="例如：文学 / 历史 / 社科"></div>' +
+    '<div class="field"><label>类型</label><input type="text" id="editBookGenre" value="' + esc(b.genre || '未分类') + '" placeholder="点下面的分类，或自己输入"></div>' +
+    '<div class="status-chips" style="margin:-2px 0 14px;flex-wrap:wrap">' +
+    GENRE_PRESETS.map(g => '<button class="status-chip" onclick="setGenreInput(\'' + g + '\')">' + g + '</button>').join('') +
+    '</div>' +
     '<div class="row" style="gap:8px"><button class="btn plain" style="flex:1" onclick="closeSheet()">取消</button>' +
     '<button class="btn" style="flex:1.4" onclick="saveBookInfo(\'' + b.id + '\')">保存</button></div>');
+}
+
+function setGenreInput(g){
+  const el = $('#editBookGenre');
+  if(el) el.value = g;
 }
 
 function saveBookInfo(id){
@@ -3267,11 +3439,13 @@ function openAnchorNote(bookId, chapter, paraIndex){
   const b = state.books.find(x => x.id === bookId);
   const ch = b && b.chapters[chapter];
   const paras = ch ? ch.body.split(/\n+/).filter(p => p.trim()) : [];
-  const quote = (paras[paraIndex] || '').slice(0, 200);
+  const picked = (paras[paraIndex] || '').trim();
+  const isImgToken = IMG_TOKEN_RE.test(picked);
+  const quote = isImgToken ? '' : picked.slice(0, 200);
   const w = {
     id: uid(),
     title: '',
-    html: quote ? '<p>' + esc(quote) + '</p><p><br></p>' : '',
+    html: quote ? '<p>' + esc(quote) + '</p><p><br></p>' : (isImgToken ? '<p>（本章插图）</p><p><br></p>' : ''),
     font: '', size: 16,
     sourceBookId: bookId, chapter, paraIndex,
     category: 'essay',
@@ -4943,6 +5117,7 @@ function viewSettings(){
     '<section class="card"><h3>应用</h3><div class="setting-block"><div class="copy"><strong>安卓版下载</strong><span>APK 安装包，离线也能用</span></div>' +
     '<a class="btn small ghost" style="text-decoration:none;display:inline-flex;align-items:center" href="apk/ReadFlow-debug.apk" download="ReadFlow-debug.apk">下载 APK</a></div></section>' +
     '<section class="card"><h3>工具与空间</h3><div class="tools-grid">' +
+    '<button class="tool-btn" onclick="addSampleBooks()"><b>加载样书</b><span>加入几本示例书</span></button>' +
     '<button class="tool-btn" onclick="openDailyPicker()"><b>每日一句</b><span>换一句、管理句子库</span></button>' +
     '<button class="tool-btn" onclick="openSentenceLibrary()"><b>句子库</b><span>' + state.customSentences.length + ' 句自定义句子</span></button>' +
     '<button class="tool-btn" onclick="openScanSheet()"><b>纸条扫描</b><span>拍照或上传，识别后存入摘录</span></button>' +
@@ -5121,8 +5296,9 @@ window.addEventListener('pagehide', () => {
 
 /* ---------- 启动 ---------- */
 (function boot(){
-  // 每次启动都回到书架，避免停在上次的「同步」页
-  state.view = 'shelf';
+  if(!state) state = loadState();
+  // 每次启动都回到首页，避免停在上次的「同步」页
+  state.view = 'home';
   // 旧版本可能存着 30 秒这类不在新选项里的值，纠正一下
   if(![60, 90, 120, 180].includes(state.settings.pushSeconds)){
     state.settings.pushSeconds = 90;
@@ -5325,6 +5501,11 @@ function pulseText(text) {
 }
 
 /* ---------- 通用：日期 / 下载 ---------- */
+function rfViewImage(src){
+  openSheet('<div class="sheet-head"><h3>插图</h3><button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<div class="rf-imgviewer" style="text-align:center"><img src="' + src + '" alt="插图预览"></div>');
+}
+
 function rfDateStamp() {
   var d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -5855,6 +6036,421 @@ setTimeout(() => {
   const Cap = window.Capacitor;
   if(Cap && Cap.isNativePlatform && Cap.isNativePlatform()) scheduleDailyNotifications();
 }, 2000);
+/* ===== [分页与书签增强] sinrnis-1 =====
+   纯追加：不改动 main 已有函数体，只覆盖需要增强的入口。
+   分页设置 / 页码位置 / 书签存在独立 localStorage 键里，避免被 normalizeBook 白名单重建丢掉。 */
+var RF_PAGE_SIZES = [300, 500, 800, 1200, 2000];
+var RF_PAGE_KEY = 'readflow_pages_v1';
+var RF_PAGEPOS_KEY = 'readflow_pagepos_v1';
+var RF_BM_KEY = 'readflow_bookmarks_v1';
+var rfPageMap = {}, rfPagePos = {}, rfBookmarks = {};
+
+function rfLoadJson(key, fallback){
+  try { return JSON.parse(localStorage.getItem(key) || '{}') || fallback; }
+  catch (e) { return fallback; }
+}
+function rfPersist(key, obj){
+  try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) { /* 忽略 */ }
+}
+rfPageMap = rfLoadJson(RF_PAGE_KEY, {});
+rfPagePos = rfLoadJson(RF_PAGEPOS_KEY, {});
+rfBookmarks = rfLoadJson(RF_BM_KEY, {});
+function rfNormalizePageSize(v){
+  return RF_PAGE_SIZES.indexOf(Number(v)) >= 0 ? Number(v) : 500;
+}
+function rfPageSize(b){
+  return rfNormalizePageSize(b && rfPageMap[b.id]);
+}
+function rfSetPageSize(v){
+  var n = rfNormalizePageSize(v);
+  for (var i = 0; i < state.books.length; i++) rfPageMap[state.books[i].id] = n;
+  rfPersist(RF_PAGE_KEY, rfPageMap);
+  for (var k in rfPagePos) { /* 页码索引仍然有效，不需要重算 */ }
+  render(true);
+  flash('每页约 ' + n + ' 字');
+}
+function rfCyclePageSize(){
+  var b = activeBook(); if (!b) return;
+  var cur = RF_PAGE_SIZES.indexOf(rfPageSize(b));
+  rfSetPageSize(RF_PAGE_SIZES[(cur + 1) % RF_PAGE_SIZES.length]);
+}
+function rfParas(ch){
+  return String((ch && ch.body) || '').split(/\n+/).map(function(s){ return s.trim(); }).filter(Boolean);
+}
+function rfPageRanges(b, ci){
+  var ch = b && b.chapters[ci];
+  var paras = rfParas(ch);
+  if (!paras.length) return [{ start: 0, end: 0 }];
+  var cap = rfPageSize(b), ranges = [], start = 0, n = 0;
+  for (var i = 0; i < paras.length; i++) {
+    var len = paras[i].length;
+    if (i > start && n + len > cap) { ranges.push({ start: start, end: i }); start = i; n = 0; }
+    n += len;
+  }
+  ranges.push({ start: start, end: paras.length });
+  return ranges;
+}
+function rfChapterPageCount(b, ci){
+  return rfPageRanges(b, ci).length || 1;
+}
+function rfPageCount(b){
+  var n = 0;
+  for (var i = 0; i < b.chapters.length; i++) n += rfChapterPageCount(b, i);
+  return n || 1;
+}
+function rfProgressPercent(b){
+  var ci = Math.min(Math.max(0, b.progress.chapter || 0), b.chapters.length - 1);
+  var done = 0;
+  for (var i = 0; i < ci; i++) done += rfChapterPageCount(b, i);
+  done += rfCurrentPage(b);
+  return Math.min(100, Math.max(0, Math.round((done + 1) / rfPageCount(b) * 100)));
+}
+function rfPageKey(b, ci){ return b.id + '#' + ci; }
+function rfCurrentPage(b){
+  if (!b) return 0;
+  var ci = Math.min(Math.max(0, b.progress.chapter || 0), b.chapters.length - 1);
+  var v = Number(rfPagePos[rfPageKey(b, ci)]);
+  if (!isFinite(v)) v = 0;
+  return Math.min(Math.max(0, v), rfChapterPageCount(b, ci) - 1);
+}
+function rfSetCurrentPage(b, ci, pg){
+  var v = Math.min(Math.max(0, Number(pg) || 0), rfChapterPageCount(b, ci) - 1);
+  rfPagePos[rfPageKey(b, ci)] = v;
+  rfPersist(RF_PAGEPOS_KEY, rfPagePos);
+  return v;
+}
+function rfPageText(b, ci, pg){
+  var r = rfPageRanges(b, ci)[Math.min(Math.max(0, pg), rfChapterPageCount(b, ci) - 1)];
+  return rfParas(b.chapters[ci]).slice(r.start, r.end).join('\n\n');
+}
+function rfPageQuotes(b, ci, pg){ return scanQuotes(rfPageText(b, ci, pg), 4); }
+function rfPageOfText(b, ci, text){
+  var needle = String(text || '').trim().slice(0, 30);
+  var paras = rfParas(b.chapters[ci]);
+  for (var i = 0; i < paras.length; i++) {
+    if (paras[i].indexOf(needle) >= 0) {
+      var ranges = rfPageRanges(b, ci);
+      for (var p = 0; p < ranges.length; p++) if (i >= ranges[p].start && i < ranges[p].end) return p;
+    }
+  }
+  return 0;
+}
+function rfPageWindow(cur, count, span){
+  span = span || 4;
+  var out = [];
+  for (var i = 0; i < count; i++) {
+    if (i === 0 || i === count - 1 || Math.abs(i - cur) <= span) out.push(i);
+    else if (out[out.length - 1] !== '…') out.push('…');
+  }
+  return out;
+}
+function rfBookmarksOf(b){
+  if (!b) return [];
+  if (!Array.isArray(rfBookmarks[b.id])) rfBookmarks[b.id] = [];
+  return rfBookmarks[b.id];
+}
+function rfIsBookmarked(b, ci, pg){
+  return rfBookmarksOf(b).some(function(x){ return (x.ch || 0) === ci && (x.page || 0) === pg; });
+}
+function rfToggleBookmark(){
+  var b = activeBook(); if (!b) return;
+  var ci = Math.min(Math.max(0, b.progress.chapter || 0), b.chapters.length - 1);
+  var pg = rfCurrentPage(b);
+  var list = rfBookmarksOf(b);
+  var idx = -1;
+  for (var i = 0; i < list.length; i++) {
+    if ((list[i].ch || 0) === ci && (list[i].page || 0) === pg) { idx = i; break; }
+  }
+  if (idx >= 0) {
+    var removed = list.splice(idx, 1)[0];
+    rfPersist(RF_BM_KEY, rfBookmarks);
+    render(true);
+    rfOpenBookmarks();
+    rfShowUndo('已取消书签', function(){
+      rfBookmarksOf(b).splice(Math.min(idx, rfBookmarksOf(b).length), 0, removed);
+      rfPersist(RF_BM_KEY, rfBookmarks);
+      render(true); rfOpenBookmarks(); flash('已恢复');
+    });
+  } else {
+    list.push({ id: uid(), ch: ci, page: pg,
+      title: (b.chapters[ci].title || '书签') + ' · 第 ' + (pg + 1) + ' 页', at: Date.now() });
+    rfPersist(RF_BM_KEY, rfBookmarks);
+    render(true);
+    rfOpenBookmarks();
+    flash('已加入书签 🔖');
+  }
+}
+function rfDeleteBookmark(id){
+  var b = activeBook(); if (!b) return;
+  var list = rfBookmarksOf(b);
+  var idx = -1;
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) { idx = i; break; }
+  if (idx < 0) return;
+  var removed = list.splice(idx, 1)[0];
+  rfPersist(RF_BM_KEY, rfBookmarks);
+  rfOpenBookmarks();
+  rfShowUndo('已删除书签', function(){
+    rfBookmarksOf(b).splice(Math.min(idx, rfBookmarksOf(b).length), 0, removed);
+    rfPersist(RF_BM_KEY, rfBookmarks); rfOpenBookmarks(); flash('已恢复');
+  });
+}
+function rfOpenBookmarks(){
+  var b = activeBook();
+  if (!b) { flash('先选一本书'); return; }
+  var ci = Math.min(Math.max(0, b.progress.chapter || 0), b.chapters.length - 1);
+  var pg = rfCurrentPage(b);
+  var list = rfBookmarksOf(b).slice().sort(function(a, c){ return (c.at || 0) - (a.at || 0); });
+  var marked = rfIsBookmarked(b, ci, pg);
+  var html = '<div class="sheet-head"><h3>书签 · ' + esc(cut(b.title, 14)) + '</h3>' +
+    '<button class="sheet-close" onclick="closeSheet()">×</button></div>' +
+    '<button class="btn ' + (marked ? 'plain' : '') + '" style="width:100%;margin-bottom:10px" onclick="rfToggleBookmark()">' +
+    (marked ? '🔖 取消当前页书签' : '🔖 把当前页加入书签') + '</button>';
+  if (!list.length) {
+    html += '<div class="muted" style="font-size:calc(12px * var(--fs));padding:16px 2px;line-height:1.8">还没有书签。翻到想记住的一页，点上面的按钮即可。</div>';
+  } else {
+    list.forEach(function(x){
+      var ch = Math.min(Math.max(0, x.ch || 0), b.chapters.length - 1);
+      var page = Math.min(Math.max(0, x.page || 0), rfChapterPageCount(b, ch) - 1);
+      html += '<div class="qcard"><div class="qt">🔖 ' + esc(x.title || (b.chapters[ch].title || '书签')) + '</div>' +
+        '<div class="qm"><span>第 ' + (ch + 1) + ' 章 · 第 ' + (page + 1) + ' 页 · ' + rfDate(x.at) + '</span>' +
+        '<span style="display:flex;gap:6px">' +
+        '<button class="btn small ghost" onclick="rfJumpChapter(' + ch + ',' + page + ')">跳转</button>' +
+        '<button class="btn small warn" onclick="rfDeleteBookmark(\'' + x.id + '\')">删除</button></span></div></div>';
+    });
+  }
+  openSheet(html);
+}
+
+/* 滚动键带上页码，保证每页独立记忆 */
+rfScrollKey = function(b, ci){ return b.id + '#' + ci + ':' + rfCurrentPage(b); };
+
+/* 跳转：支持「章 + 页」，搜索命中自动落到对应页 */
+rfJumpChapter = function(n, page, highlightText){
+  var b = activeBook(); if (!b) return;
+  n = Math.min(Math.max(0, Number(n) || 0), b.chapters.length - 1);
+  var pg = (page === undefined || page === null) ? 0 : Number(page) || 0;
+  pg = rfSetCurrentPage(b, n, pg);
+  b.progress.chapter = n;
+  b.progress.percent = (n + 1) / b.chapters.length;
+  rfCurrentKey = '';
+  saveState();
+  render(true);
+  var app = document.getElementById('app'); if (app) app.scrollTop = 0;
+  if (highlightText) setTimeout(function(){ pulseText(highlightText); }, 120);
+};
+rfJumpToHit = function(i){
+  var h = rfHits[i]; if (!h) return;
+  closeSheet();
+  rfJumpChapter(h.ch, rfPageOfText(activeBook(), h.ch, h.text), h.text);
+};
+function rfJumpPage(pg){
+  var b = activeBook(); if (!b) return;
+  var ci = Math.min(Math.max(0, b.progress.chapter || 0), b.chapters.length - 1);
+  var count = rfChapterPageCount(b, ci);
+  if (pg < 0) {
+    if (ci > 0) rfJumpChapter(ci - 1, rfChapterPageCount(b, ci - 1) - 1);
+    return;
+  }
+  if (pg >= count) {
+    if (ci < b.chapters.length - 1) rfJumpChapter(ci + 1, 0);
+    return;
+  }
+  rfSetCurrentPage(b, ci, pg);
+  rfCurrentKey = '';
+  render(true);
+  var app = document.getElementById('app'); if (app) app.scrollTop = 0;
+}
+function rfStepPage(delta){ rfJumpPage(rfCurrentPage(activeBook()) + delta); }
+
+/* 章导航改为页感知 */
+goChapter = function(delta){
+  var b = activeBook(); if (!b) return;
+  var ci = Math.min(Math.max(0, b.progress.chapter || 0), b.chapters.length - 1);
+  var next = Math.min(Math.max(0, ci + delta), b.chapters.length - 1);
+  if (next === ci) return;
+  rfJumpChapter(next, delta > 0 ? 0 : rfChapterPageCount(b, next) - 1);
+};
+
+/* 目录：章 + 页，页码带书签标记 */
+rfOpenToc = function(){
+  var b = activeBook(); if (!b) { flash('先选一本书'); return; }
+  var ci = Math.min(Math.max(0, b.progress.chapter || 0), b.chapters.length - 1);
+  var pg = rfCurrentPage(b);
+  var html = '<div class="sheet-head"><h3>目录 · ' + b.chapters.length + ' 章 · ' + rfPageCount(b) + ' 页</h3>' +
+    '<button class="sheet-close" onclick="closeSheet()">×</button></div><div style="max-height:60vh;overflow-y:auto">';
+  b.chapters.forEach(function(c, i){
+    var count = rfChapterPageCount(b, i), cur = i === ci;
+    html += '<button onclick="rfJumpChapter(' + i + ',0)" style="display:block;width:100%;text-align:left;border:0;border-left:3px solid ' +
+      (cur ? 'var(--accent)' : 'var(--line)') + ';background:var(--card);color:inherit;font-family:inherit;padding:10px 12px;border-radius:0 10px 10px 0;margin-bottom:6px;cursor:pointer;font-size:calc(13px * var(--fs));line-height:1.6">' +
+      '<span style="display:block;font-size:calc(11px * var(--fs));color:var(--sub);margin-bottom:4px">' +
+      (cur ? '● 正在读' : '第 ' + (i + 1) + ' 章') + ' · ' + count + ' 页</span>' + esc(c.title) + '</button>';
+    if (count > 1) {
+      html += '<div class="rf-toc-pages">';
+      for (var p = 0; p < count; p++) {
+        html += '<button class="rf-page-chip' + (cur && p === pg ? ' on' : '') + '" onclick="rfJumpChapter(' + i + ',' + p + ')">' +
+          (rfIsBookmarked(b, i, p) ? '🔖 ' : '') + (p + 1) + '</button>';
+      }
+      html += '</div>';
+    }
+  });
+  openSheet(html + '</div>');
+};
+
+/* 阅读器：按页渲染 */
+var rfBaseViewReader = viewReader;
+viewReader = function(b){
+  var ci = Math.min(Math.max(0, b.progress.chapter || 0), b.chapters.length - 1);
+  var ch = b.chapters[ci];
+  var ranges = rfPageRanges(b, ci);
+  var pg = rfCurrentPage(b);
+  var range = ranges[pg];
+  var paras = rfParas(ch).slice(range.start, range.end);
+  var total = b.chapters.length;
+  var pct = rfProgressPercent(b);
+  var atStart = ci === 0 && pg === 0;
+  var atEnd = ci === total - 1 && pg === ranges.length - 1;
+  var marked = rfIsBookmarked(b, ci, pg);
+
+  var html = '<div class="reader-head">' +
+    '<div class="between"><div class="muted" style="font-size:calc(12px * var(--fs))">' + esc(b.title) + '</div>' +
+    '<div class="muted" style="font-size:calc(12px * var(--fs))">第 ' + (ci + 1) + '/' + total + ' 章 · 第 ' + (pg + 1) + '/' + ranges.length + ' 页</div></div>' +
+    '<div class="bar" style="margin-top:8px"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="row" style="gap:7px;margin-top:9px;flex-wrap:wrap">' +
+      '<button class="btn small plain" onclick="rfOpenToc()">目录</button>' +
+      '<button class="btn small ' + (marked ? 'ghost' : 'plain') + '" onclick="rfOpenBookmarks()">🔖 ' + (marked ? '已加' : '书签') + '</button>' +
+      '<button class="btn small plain" onclick="rfOpenSearch()">全文搜索</button>' +
+      '<button class="btn small plain" onclick="rfCycleLineHeight()">行距</button>' +
+      '<button class="btn small plain" onclick="rfCyclePageSize()">每页 ' + rfPageSize(b) + '</button>' +
+    '</div></div>';
+
+  html += '<div class="chapter-title">' + esc(ch.title) + '</div>';
+  html += '<div class="prose">';
+  var chQuotesAll = b.quotes.filter(function(q){ return (q.chapter || 0) === ci; });
+  paras.forEach(function(p, pi){
+    const im = p.match(/^\s*\[\[IMG:([A-Za-z0-9_-]+)\]\]\s*$/);
+    if(im){
+      const obj = (ch.images || []).find(function(x){ return x && x.id === im[1] && x.src; });
+      if(obj){
+        html += '<div class="prose-img" data-para="' + pi + '"><img src="' + obj.src + '" alt="插图" loading="lazy" onclick="rfViewImage(this.src)"></div>';
+      }else{
+        html += '<div class="prose-img missing" data-para="' + pi + '">［本章插图未能加载］</div>';
+      }
+      return;
+    }
+    html += '<p>' + renderParaWithHighlights(p, chQuotesAll) + '</p>';
+  });
+  if (!paras.length) html += '<p class="muted">（这一页是空的）</p>';
+  html += '</div>';
+
+  var pageQuotes = rfPageQuotes(b, ci, pg);
+  if (pageQuotes.length) {
+    html += '<h2>本页金句 · 自动识别</h2>';
+    pageQuotes.forEach(function(q, i){
+      html += '<div class="qcard"><div class="qt">“' + esc(q) + '”</div>' +
+        '<div class="qm"><span>规则引擎 · 自动识别</span>' +
+        '<span style="display:flex;gap:6px">' +
+        '<button class="btn small ghost" onclick="rfCopyPageQuote(' + ci + ',' + pg + ',' + i + ')">复制引用</button>' +
+        '<button class="btn small ghost" onclick="rfCollectPageQuote(' + ci + ',' + pg + ',' + i + ')">收藏</button></span></div></div>';
+    });
+  }
+
+  html += '<div class="rf-page-nav">' +
+    '<div class="rf-page-label">' + esc(cut(ch.title, 14)) + ' · 第 ' + (pg + 1) + '/' + ranges.length + ' 页 · 点页码跳转</div>' +
+    '<div class="rf-page-chips">' +
+    rfPageWindow(pg, ranges.length).map(function(p){
+      if (p === '…') return '<span class="rf-page-gap">…</span>';
+      return '<button class="rf-page-chip' + (p === pg ? ' on' : '') + '" onclick="rfJumpPage(' + p + ')">' + (p + 1) + '</button>';
+    }).join('') + '</div></div>' +
+    '<div class="row" style="gap:8px;margin-top:10px">' +
+    '<button class="btn plain" style="flex:1" ' + (atStart ? 'disabled' : '') + ' onclick="rfStepPage(-1)">← 上一页</button>' +
+    '<button class="btn" style="flex:1" ' + (atEnd ? 'disabled' : '') + ' onclick="rfStepPage(1)">下一页 →</button></div>' +
+    '<div class="row" style="gap:8px;margin-top:7px">' +
+    '<button class="btn small plain" style="flex:1" ' + (ci === 0 ? 'disabled' : '') + ' onclick="goChapter(-1)">« 上一章</button>' +
+    '<button class="btn small plain" style="flex:1" ' + (ci === total - 1 ? 'disabled' : '') + ' onclick="goChapter(1)">下一章 »</button></div>';
+
+  if (b.quotes.length) {
+    html += '<div class="between" style="margin:18px 2px 10px"><h2 style="margin:0">我的摘录 · ' + b.quotes.length + ' 条</h2>' +
+      '<button class="btn small ghost" onclick="exportQuotesMD()">导出 MD</button></div>';
+    b.quotes.slice().reverse().forEach(function(q){
+      html += '<div class="qcard' + (q.type === 'point' ? ' point' : '') + '"><div class="qt">' +
+        (q.type === 'quote' ? '“' + esc(q.text) + '”' : '📌 ' + esc(q.text)) + '</div>' +
+        '<div class="qm"><span>' + (q.type === 'quote' ? '金句' : '重点') + ' · 第 ' + ((q.chapter || 0) + 1) + ' 章</span>' +
+        '<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+        '<button class="btn small ghost" onclick="openNoteEditor(\'' + q.id + '\')">写想法</button>' +
+        '<button class="btn small ghost" onclick="copyQuoteById(\'' + q.id + '\')">复制引用</button>' +
+        '<button class="btn small ghost" onclick="quoteCardFor(\'' + q.id + '\')">出图</button>' +
+        '<button class="btn small warn" onclick="delQuote(\'' + q.id + '\')">删除</button></span></div></div>';
+    });
+  }
+
+  html += '<div class="muted" style="text-align:center;margin:22px 0 6px;font-size:calc(11.5px * var(--fs))">左右滑动或点页码翻页 · 目录可跳章/跳页 · 🔖 给当前页加书签<br>点击段落收藏整段，拖选收藏所选；<span style="color:#b8860b;font-weight:600">黄色＝金句</span> · <span style="color:#3c78b4;font-weight:600">蓝色＝重点</span></div>';
+  return html;
+};
+
+function rfCopyPageQuote(ci, pg, i){
+  var b = activeBook(); if (!b) return;
+  var text = rfPageQuotes(b, ci, pg)[i];
+  if (text) copyCite(text, ci);
+}
+function rfCollectPageQuote(ci, pg, i){
+  var b = activeBook(); if (!b) return;
+  var text = rfPageQuotes(b, ci, pg)[i];
+  if (!text) return;
+  if (b.quotes.some(function(q){ return q.text === text; })) { flash('这句已经在摘录里啦'); return; }
+  b.quotes.push({ id: uid(), text: text, type: 'quote', chapter: ci, at: Date.now(),
+    thought: '', tags: [], updatedAt: Date.now(), fromScan: false });
+  saveState();
+  render(true);
+  flash('已收藏为金句 ✨');
+}
+copyCiteByIndex = function(ci, i){
+  var b = activeBook(); if (!b) return;
+  var text = rfPageQuotes(b, ci, rfCurrentPage(b))[i];
+  if (text) copyCite(text, ci);
+};
+collectQuote = function(ci, i){ rfCollectPageQuote(ci, rfCurrentPage(activeBook()), i); };
+
+/* 键盘与手势 */
+document.addEventListener('keydown', function(e){
+  var tag = (e.target && e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (state.view !== 'read') return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); rfStepPage(-1); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); rfStepPage(1); }
+  else if (e.key === 'b' || e.key === 'B') { e.preventDefault(); rfToggleBookmark(); }
+});
+(function(){
+  var app = document.getElementById('app');
+  if (!app) return;
+  var x = 0, y = 0, active = false;
+  app.addEventListener('touchstart', function(e){
+    if (state.view !== 'read' || !e.touches || e.touches.length !== 1) return;
+    active = true; x = e.touches[0].clientX; y = e.touches[0].clientY;
+  }, { passive: true });
+  app.addEventListener('touchend', function(e){
+    if (!active || state.view !== 'read') return;
+    active = false;
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    var dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) rfStepPage(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
+
+/* 补丁样式 */
+(function(){
+  var st = document.createElement('style');
+  st.textContent =
+    '.rf-page-nav{margin-top:10px;padding:10px 0 2px;border-top:1px dashed var(--line)}' +
+    '.rf-page-label{font-size:calc(11px * var(--fs));color:var(--sub);margin-bottom:7px}' +
+    '.rf-page-chips,.rf-toc-pages{display:flex;gap:6px;flex-wrap:wrap;align-items:center}' +
+    '.rf-toc-pages{margin:0 0 8px 12px}' +
+    '.rf-page-chip{font-size:calc(11px * var(--fs));padding:4px 9px;border-radius:99px;border:1px solid var(--line);' +
+      'background:var(--card);color:var(--sub);font-family:inherit;cursor:pointer}' +
+    '.rf-page-chip.on{background:var(--accent);border-color:var(--accent);color:#fff}' +
+    '.rf-page-gap{font-size:calc(11px * var(--fs));color:var(--sub);padding:0 2px}';
+  document.head.appendChild(st);
+})();
+/* ===== [分页与书签增强] 结束 ===== */
 </script>
 </body>
 </html>

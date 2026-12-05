@@ -637,6 +637,25 @@
   .writing-body ul{padding-left:22px;}
   .note-source{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:calc(11.5px * var(--fs));color:var(--accent)}
   .note-source button{border:0;background:var(--accent);color:#fff;border-radius:8px;padding:4px 10px;font-size:calc(11px * var(--fs));cursor:pointer;font-family:inherit}
+  /* 写作 · 素材库 */
+  .write-split{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+  .write-main{min-width:0}
+  @media(max-width:900px){.write-split{grid-template-columns:1fr}}
+  .write-mat{margin:14px 0 4px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow)}
+  @media(min-width:901px){.write-mat{margin:6px 0 0}}
+  .write-mat-head{font-size:calc(12.5px * var(--fs));font-weight:700;color:var(--ink);display:flex;gap:6px;align-items:baseline;margin-bottom:8px}
+  .write-mat-head small{font-weight:400;color:var(--sub)}
+  .write-mat-search{width:100%;border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:calc(12px * var(--fs));background:#fffefb;outline:none;margin-bottom:8px}
+  .write-mat-tabs{display:flex;gap:8px;margin-bottom:10px}
+  .write-mat-tab{border:1px solid var(--line);background:#fffefb;color:var(--sub);border-radius:999px;padding:5px 12px;font-size:calc(11px * var(--fs));cursor:pointer}
+  .write-mat-tab.on{background:var(--accent-soft);color:var(--accent);border-color:transparent;font-weight:600}
+  .write-mat-list{display:flex;flex-direction:column;gap:8px;max-height:380px;overflow:auto}
+  .write-mat-item{text-align:left;border:1px solid var(--line);background:#fffefb;border-radius:14px;padding:10px 12px;cursor:pointer;width:100%}
+  .write-mat-item:active{transform:scale(.99)}
+  .write-mat-text{font-size:calc(12.5px * var(--fs));line-height:1.7;color:var(--ink);display:block}
+  .write-mat-meta{display:block;margin-top:6px;font-size:calc(10px * var(--fs));color:var(--sub)}
+  .write-mat-thought{display:block;margin-top:6px;font-size:calc(10.5px * var(--fs));color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:6px 8px}
+  .write-mat-empty{color:var(--sub);font-size:calc(11.5px * var(--fs));text-align:center;padding:18px 0}
 </style>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 </head>
@@ -650,8 +669,7 @@
   <main id="app"></main>
 
   <nav class="tabbar" id="tabbar">
-    <button class="tab active" data-view="home"><b>🏠</b>首页</button>
-    <button class="tab" data-view="shelf"><b>📚</b>书架</button>
+    <button class="tab active" data-view="shelf"><b>📚</b>书架</button>
     <button class="tab" data-view="stats"><b>📊</b>统计</button>
     <button class="tab" data-view="profile"><b>👤</b>我的</button>
     <button class="tab" data-view="settings"><b>⚙️</b>设置</button>
@@ -1007,7 +1025,7 @@ function applySettings(){
   document.documentElement.style.setProperty('--accent', '');
   document.documentElement.style.setProperty('--accent-2', '');
   document.documentElement.style.setProperty('--accent-soft', '');
-  if(theme === 'custom' && state.settings.customAccent){
+  if(state.settings.customAccent){
     const c = state.settings.customAccent;
     document.documentElement.style.setProperty('--accent', c);
     document.documentElement.style.setProperty('--accent-2', c);
@@ -1097,8 +1115,21 @@ function demoBook(){
   };
 }
 
-const SAMPLE_BOOKS = [
-  { title: '史记·项羽本纪（节选）', author: '司马迁', genre: '历史', text: `第一章 起兵
+function makeSampleBook(title, author, genre, text){
+  const chapters = splitChapters(text);
+  return {
+    id: uid(), title, author, genre, text, chapters,
+    progress: { chapter: 0, scroll: 0, percent: 0 },
+    status: 'wish',
+    quotes: [], createdAt: Date.now()
+  };
+}
+
+function makeDemoState(){
+  const s = defaultState();
+  const book = demoBook();
+  s.books.push(book);
+  s.books.push(makeSampleBook('史记·项羽本纪（节选）', '司马迁', '历史', `第一章 起兵
 
 项籍者，下相人也，字羽。其季父项梁，梁父即楚将项燕，为秦将王翦所戮者也。
 
@@ -1114,8 +1145,8 @@ const SAMPLE_BOOKS = [
 
 战少利，陈馀复请兵。项羽乃悉引兵渡河，皆沉船，破釜甑，烧庐舍，持三日粮，以示士卒必死，无一还心。
 
-于是至则围王离，与秦军遇，九战，绝其甬道，大破之。` },
-  { title: '傲慢与偏见（节选）', author: '简·奥斯汀', genre: '言情', text: `第一章 一条真理
+于是至则围王离，与秦军遇，九战，绝其甬道，大破之。`));
+  s.books.push(makeSampleBook('傲慢与偏见（节选）', '简·奥斯汀', '言情', `第一章 一条真理
 
 凡是有钱的单身汉，总想娶位太太，这已经成了一条举世公认的真理。
 
@@ -1125,8 +1156,8 @@ const SAMPLE_BOOKS = [
 
 班纳特先生是最早拜访宾利先生的人之一。他本来一直说不去，可最后却第一个去了。
 
-舞会上，宾利先生很快就和班纳特家的大女儿简跳了两支舞，而他的朋友达西先生却只是站在角落里，谁也没能让他开口。` },
-  { title: '海底两万里（节选）', author: '儒勒·凡尔纳', genre: '科幻', text: `第一章 飞驰的暗礁
+舞会上，宾利先生很快就和班纳特家的大女儿简跳了两支舞，而他的朋友达西先生却只是站在角落里，谁也没能让他开口。`));
+  s.books.push(makeSampleBook('海底两万里（节选）', '儒勒·凡尔纳', '科幻', `第一章 飞驰的暗礁
 
 一八六六年，海上出现了一件离奇的怪事，这是谁也没有预料到的。
 
@@ -1136,37 +1167,7 @@ const SAMPLE_BOOKS = [
 
 尼摩船长带我参观这艘潜艇。它会潜入海底，又会浮上来，在海洋深处自由穿行，不受风浪影响。
 
-在这片寂静的蓝色世界里，所有的喧嚣都被隔绝在外。` }
-];
-
-function makeSampleBook(title, author, genre, text){
-  const chapters = splitChapters(text);
-  return {
-    id: uid(), title, author, genre, text, chapters,
-    progress: { chapter: 0, scroll: 0, percent: 0 },
-    status: 'wish',
-    quotes: [], createdAt: Date.now()
-  };
-}
-
-function addSampleBooks(){
-  const titles = new Set(state.books.map(b => b.title));
-  let added = 0;
-  SAMPLE_BOOKS.forEach(sb => {
-    if(titles.has(sb.title)) return;
-    state.books.push(makeSampleBook(sb.title, sb.author, sb.genre, sb.text));
-    added++;
-  });
-  saveState();
-  render(true);
-  flash(added ? '已加入 ' + added + ' 本样书' : '样书已经在书架里了');
-}
-
-function makeDemoState(){
-  const s = defaultState();
-  const book = demoBook();
-  s.books.push(book);
-  SAMPLE_BOOKS.forEach(sb => s.books.push(makeSampleBook(sb.title, sb.author, sb.genre, sb.text)));
+在这片寂静的蓝色世界里，所有的喧嚣都被隔绝在外。`));
   s.activeBookId = book.id;
   const now = new Date();
   const twoDaysAgo = new Date(now); twoDaysAgo.setDate(twoDaysAgo.getDate() - 2); twoDaysAgo.setHours(9, 30, 0, 0);
@@ -1497,7 +1498,7 @@ function setShelfKind(kind){
 }
 
 function tourCard(){
-  return '<div class="card shelf-promo" style="padding:14px 16px;margin:0 0 12px">' +
+  return '<div class="card" style="padding:14px 16px;margin:0 0 12px;border-color:#cfe0f5;background:#f3f8ff">' +
     '<div class="between"><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">👋 新手教程</div>' +
     '<button class="btn small plain" onclick="dismissTour()">不再显示</button></div>' +
     '<ol style="margin:10px 0 0 18px;padding:0;font-size:calc(12px * var(--fs));line-height:1.9;color:var(--sub)">' +
@@ -1526,7 +1527,9 @@ function resetTour(){
 
 function syncStrip(){
   const online = cloudState.loggedIn;
-  return '<div class="card sync-strip ' + (online ? 'on' : 'off') + '" style="padding:12px 14px;margin:0 0 12px;cursor:pointer" onclick="openSyncSheet()">' +
+  return '<div class="card" style="padding:12px 14px;margin:0 0 12px;cursor:pointer;' +
+    (online ? 'border-color:#b6d8c3;background:#f3faf6' : 'border-color:#eadfbc;background:#fdf8ea') +
+    '" onclick="openSyncSheet()">' +
     '<div class="between"><div class="row" style="gap:10px">' +
     '<span style="font-size:20px;line-height:1">' + (online ? '☁️' : '📴') + '</span>' +
     '<div><div style="font-weight:700;font-size:calc(13.5px * var(--fs))">' + (online ? '云同步已开启' : '云同步未开启') + '</div>' +
@@ -1534,6 +1537,7 @@ function syncStrip(){
     (online ? esc(cloudState.status) : '点击连接，手机和电脑共用一份数据') + '</div></div>' +
     '</div><span class="pill' + (online ? ' ok' : '') + '">' + (online ? '在线' : '去连接 →') + '</span></div></div>';
 }
+
 
 function viewHome(){
   const s = state.settings;
@@ -2377,15 +2381,8 @@ async function cloudRestoreSession(){
     const user = u && u.data && u.data.user;
     const uid = user && (user.id || user.uid || user.phone || user.email);
     if(!uid) return false;
-    // 真实校验：能实际读一次云端才算连上，避免「假连接」
-    try{
-      await tcbDb.collection(CLOUD_COLLECTION).where({ owner: uid }).limit(1).get();
-    }catch(probeErr){
-      return false;
-    }
     cloudState.uid = uid;
     cloudState.phone = (user && (user.phone || user.email)) || uid;
-    cloudState.email = (user && user.email) || (String(cloudState.phone || '').includes('@') ? cloudState.phone : '');
     cloudState.loggedIn = true;
     cloudState.status = '已连接 · ' + String(cloudState.phone).slice(-4);
     return true;
@@ -2631,8 +2628,6 @@ async function cloudSync(){
     saveState();
     for(const b of state.books){ await cloudPushBook(b); }
     await cloudPushExtra();
-    let cloudCount = 0;
-    try{ cloudCount = (await cloudPull()).length; }catch(e){ cloudCount = -1; }
     cloudState.lastSync = Date.now();
     cloudState.status = '已同步 · 云端 ' + cloudCount + ' 条 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
     flash('同步完成，云端 ' + cloudCount + ' 条记录');
@@ -3536,8 +3531,105 @@ function noteSourceBar(w){
   if(!w.sourceBookId) return '';
   const b = state.books.find(x => x.id === w.sourceBookId);
   const title = b ? b.title : '（原著已删除）';
-  return '<div class="note-source"><button onclick="jumpToSource(\'' + w.id + '\')">← 回到原文</button>' +
-    '<span>《' + esc(title) + '》· 第 ' + (Number(w.chapter || 0) + 1) + ' 章 · 第 ' + (Number(w.paraIndex || 0) + 1) + ' 段</span></div>';
+  return '<div class="note-source"><span>原文：' + esc(title) + ' · 第 ' + (Number(w.chapter || 0) + 1) + ' 章 · 第 ' + (Number(w.paraIndex || 0) + 1) + ' 段</span>' +
+    '<button onclick="jumpToSource(\'' + w.id + '\')">回到原文</button></div>';
+}
+
+/* ---------------- 写作 · 素材库 ---------------- */
+let writeUI = { matOpen: true, q: '', onlyBook: true };
+
+function writeMatNotes(w){
+  const q = (writeUI.q || '').toLowerCase();
+  const onlyBook = writeUI.onlyBook && w && w.sourceBookId;
+  return allNotes().filter(n => {
+    if(onlyBook && n.bookId !== w.sourceBookId) return false;
+    if(!q) return true;
+    const hay = [n.text, n.thought, n.bookTitle, n.chapter, n.source].filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+}
+
+function writeMatList(w){
+  const list = writeMatNotes(w);
+  if(!list.length){
+    if(w && w.sourceBookId && writeUI.onlyBook){
+      return '<div class="write-mat-empty">这本书还没有摘录。切到「全部素材」看看别的。</div>';
+    }
+    return '<div class="write-mat-empty">还没有素材。先去阅读里划线，或在「笔记」里导入。</div>';
+  }
+  return '<div class="write-mat-list">' + list.map(n => {
+    const book = (n.bookTitle && n.bookTitle !== '未归档') ? n.bookTitle : '未归档';
+    const meta = [book, (typeof n.chapter === 'string' ? n.chapter : ''), n.source].filter(Boolean).join(' · ');
+    return '<button class="write-mat-item" data-id="' + esc(n.id) + '" onclick="writeInsertNote(this.getAttribute(\'data-id\'))">' +
+      '<span class="write-mat-text">' + esc(cut(String(n.text).replace(/\s+/g, ' '), 92)) + '</span>' +
+      '<span class="write-mat-meta">' + esc(meta) + ' · 点一下插入</span>' +
+      (n.thought ? '<span class="write-mat-thought">想法：' + esc(cut(String(n.thought), 56)) + '</span>' : '') +
+    '</button>';
+  }).join('') + '</div>';
+}
+
+function writeMatPanel(w){
+  const total = writeMatNotes(w).length;
+  return '<div class="write-mat">' +
+    '<div class="write-mat-head">素材库 <small>' + total + ' 条</small></div>' +
+    '<input class="write-mat-search" id="writeMatQ" placeholder="搜句子 / 想法 / 书名" value="' + esc(writeUI.q) + '" oninput="writeSetMatQ(this.value)">' +
+    '<div class="write-mat-tabs">' +
+      '<button class="write-mat-tab' + (writeUI.onlyBook && w.sourceBookId ? ' on' : '') + '" onclick="writeMatOnly(true)">本书</button>' +
+      '<button class="write-mat-tab' + (writeUI.onlyBook && w.sourceBookId ? '' : ' on') + '" onclick="writeMatOnly(false)">全部</button>' +
+    '</div>' +
+    '<div id="writeMatList">' + writeMatList(w) + '</div>' +
+  '</div>';
+}
+
+function refreshWriteMat(){
+  const w = getWriting(state.editingWriting);
+  const el = document.querySelector('#writeMatList');
+  if(el && w) el.innerHTML = writeMatList(w);
+  const head = document.querySelector('.write-mat-head small');
+  if(head && w) head.textContent = writeMatNotes(w).length + ' 条';
+}
+
+function writeSetMatQ(v){
+  writeUI.q = v;
+  refreshWriteMat();
+}
+
+function writeMatOnly(v){
+  writeUI.onlyBook = v;
+  const w = getWriting(state.editingWriting);
+  const tabs = document.querySelectorAll('.write-mat-tab');
+  if(tabs.length === 2){
+    tabs[0].classList.toggle('on', v && !!(w && w.sourceBookId));
+    tabs[1].classList.toggle('on', !(v && !!(w && w.sourceBookId)));
+  }
+  refreshWriteMat();
+}
+
+function toggleWriteMat(){
+  saveWriting(false);
+  writeUI.matOpen = !writeUI.matOpen;
+  render(true);
+}
+
+function writeInsertNote(id){
+  const w = getWriting(state.editingWriting);
+  const body = document.querySelector('#wBody');
+  const n = allNotes().find(x => x.id === id);
+  if(!w || !body || !n) return;
+  const src = (n.bookTitle && n.bookTitle !== '未归档') ? n.bookTitle : '';
+  const chap = (typeof n.chapter === 'string' && n.chapter) ? (' ' + n.chapter) : '';
+  const text = esc(String(n.text || '').trim()).replace(/\n/g, '<br>');
+  const cite = src ? ('——《' + esc(src) + '》' + esc(chap)) : '——摘自你的笔记';
+  const html = '<blockquote>' + text + '<br>' + cite + '</blockquote><p><br></p>';
+  body.focus();
+  let ok = false;
+  try { ok = document.execCommand('insertHTML', false, html); } catch(e) { ok = false; }
+  if(!ok){ body.innerHTML += html; }
+  w.html = body.innerHTML;
+  w.updatedAt = Date.now();
+  if(typeof scheduleWritingSave === 'function') scheduleWritingSave();
+  saveWriting(false);
+  flash('已插入素材');
 }
 
 function viewWriteList(){
@@ -3577,7 +3669,9 @@ function viewWritingEditor(){
     noteSourceBar(w) +
     '<div class="row" style="gap:8px;margin-bottom:8px">' +
     '<button class="btn small plain" onclick="openLinkBook(\'' + w.id + '\')">' + (w.sourceBookId ? '更换原著' : '关联原著') + '</button>' +
+    '<button class="btn small ' + (writeUI.matOpen ? '' : 'plain') + '" onclick="toggleWriteMat()">' + (writeUI.matOpen ? '收起素材' : '素材库') + '</button>' +
     '</div>' +
+    '<div class="write-split"><div class="write-main">' +
     '<input class="writing-title" id="wTitle" placeholder="标题" value="' + esc(w.title || '') + '">' +
     '<div class="editor-toolbar">' +
     '<select id="wFont" onchange="applyWritingFont(this.value)">' +
@@ -3593,7 +3687,8 @@ function viewWritingEditor(){
     '<button onmousedown="event.preventDefault()" onclick="formatText(\'insertUnorderedList\')" title="列表">•</button>' +
     '<button onmousedown="event.preventDefault()" onclick="formatText(\'removeFormat\')" title="清除格式">Tx</button>' +
     '</div>' +
-    '<div class="writing-body" id="wBody" contenteditable="true" data-placeholder="在这里写……" style="' + fontCss + 'font-size:' + (w.size || 16) + 'px">' + (w.html || '') + '</div>' +
+    '<div class="writing-body" id="wBody" contenteditable="true" data-placeholder="在这里写……" style="' + fontCss + 'font-size:' + (w.size || 16) + 'px">' + (w.html || '') + '</div>'
+    + '</div>' + (writeUI.matOpen ? writeMatPanel(w) : '') + '</div>' +
     '<div class="row" style="gap:8px;margin-top:20px"><button class="btn small warn" style="flex:1" onclick="deleteWriting(\'' + w.id + '\')">删除这篇</button></div>' +
     '</div>';
 }
@@ -3837,6 +3932,33 @@ function parseNotes(text){
       txt = txt.replace(/^(添加于|Added on)\s*[^|｜]{0,60}[|｜]?\s*/, '');
       push(txt, { book, src: 'kindle', date, loc: locM ? '#' + locM[1] : '' });
     });
+    if(out.length) return out;
+  }
+
+  // 微信读书：◆ 章节 / - 划线 / 想法：xxx
+  if(/◆|个笔记/.test(raw)){
+    let wBook = '', wChapter = '', wCur = null;
+    const wFlush = () => {
+      if(wCur && wCur.text.trim()) push(wCur.text, { book: wBook, src: 'wechat', date: wCur.date, loc: wChapter, thought: wCur.thought });
+      wCur = null;
+    };
+    raw.split('\n').forEach(rawLine => {
+      const t = rawLine.trim();
+      if(!t) return;
+      if(!wBook){
+        const bm = t.match(/^《([^》]{1,60})》/);
+        if(bm){ wBook = bm[1].trim(); return; }
+      }
+      if(/^\d+\s*个?笔记/.test(t)) return;
+      if(/^[◆■▪]/.test(t)){ wFlush(); wChapter = t.replace(/^[◆■▪]+\s*/, '').trim(); return; }
+      const tm = t.match(/^(?:[-–—·•*]\s*)?想法[：:]\s*(.+)$/);
+      if(tm){ if(wCur) wCur.thought = (wCur.thought ? wCur.thought + ' ' : '') + tm[1].trim(); return; }
+      const m = t.match(/^[-–—·•*>]\s*(.+)$/);
+      if(m){ wFlush(); wCur = { text: m[1].trim(), thought: '', date: findDate(t) }; return; }
+      if(wCur){ wCur.text += t; return; }
+      if(/^(作者|出版|出版社|微信读书|独家)/.test(t)) return;
+    });
+    wFlush();
     if(out.length) return out;
   }
 
@@ -4426,7 +4548,12 @@ function inboxRefreshPreview(){
 }
 
 function doInboxImport(){
-  if(!inboxPending.length){ flash('先选文件或从 Kindle 读取'); return; }
+  if(!inboxPending.length){
+    const typed = (($('#inboxText') && $('#inboxText').value) || '').trim();
+    if(!typed){ flash('先选文件或从 Kindle 读取'); return; }
+    inboxParseInto(typed, (($('#inboxSource') && $('#inboxSource').value) || '').trim(), (($('#inboxBook') && $('#inboxBook').value) || '').trim());
+    if(!inboxPending.length){ flash('没解析出笔记'); return; }
+  }
   const source = (($('#inboxSource') && $('#inboxSource').value) || '导入').trim();
   const srcFallback = /kindle|剪贴|clippings/i.test(source) ? 'kindle' : (/微信|weread/i.test(source) ? 'wechat' : 'file');
   const bookInput = (($('#inboxBook') && $('#inboxBook').value) || '').trim();
@@ -4437,7 +4564,7 @@ function doInboxImport(){
     if(it.dup){ dup++; return; }
     const fp = noteFingerprint(it.text);
     if(!fp){ return; }
-    state.inbox.push(normalizeInboxNote({ id: uid(), text: it.text, type: 'quote', source, at: now, updatedAt: now, src: it.src || (it.loc ? 'kindle' : srcFallback), book: it.book || bookInput, date: it.date || '', loc: it.loc || '' }));
+    state.inbox.push(normalizeInboxNote({ id: uid(), text: it.text, type: 'quote', source, at: now, updatedAt: now, src: it.src || (it.loc ? 'kindle' : srcFallback), book: it.book || bookInput, date: it.date || '', loc: it.loc || '', thought: it.thought || '' }));
     added++;
   });
   saveState();
@@ -4966,7 +5093,8 @@ function viewSettings(){
     '<button class="btn small ghost" onclick="openManual()">使用说明</button>') +
     '<section class="card"><h3>外观设置</h3><div class="setting-block"><div class="copy"><strong>主题色</strong><span>深页蓝、原野绿与纸白，随时切换</span></div><div class="theme-row">' +
     [['green','原野绿','#2f6d4f'],['blue','深页蓝','#2563eb'],['paper','纸白','#2c5f9e'],['ink','墨黑','#3a3a36'],['rose','樱粉','#c25e7a'],['sand','沙棕','#a8804e'],['ocean','海盐','#2a7f9e'],['night','夜间','#7fb389']].map(([k,label,color]) => '<button class="theme-swatch ' + (s.theme === k ? 'active' : '') + '" onclick="setTheme(\'' + k + '\')"><i style="--sw:' + color + '"></i>' + label + '</button>').join('') +
-    '<label class="theme-swatch" style="cursor:pointer" title="自定义主题色"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">自定义</label>' +
+    '<label class="theme-swatch" style="cursor:pointer" title="强调色：叠加在当前主题上，夜间主题也能用"><input type="color" value="' + (s.customAccent || '#2f6d4f') + '" onchange="setCustomAccent(this.value)" style="width:18px;height:18px;border:0;background:none;padding:0;cursor:pointer">强调色</label>' +
+    (s.customAccent ? '<button class="theme-swatch" style="cursor:pointer" onclick="setCustomAccent(\'\')">默认</button>' : '') +
     '</div></div>' +
     '<div class="setting-block" style="display:block"><div class="copy"><strong>字号 <span class="pill" style="font-size:calc(9px * var(--fs));padding:2px 6px">全部文字</span></strong><span>拖动滑杆微调，或点击小 / 中 / 大，所有界面文字同步调整。</span></div>' +
     '<div class="font-control"><div class="font-line"><span class="aa">A</span><input class="font-range" id="fontRange" type="range" min="' + FONT_MIN + '" max="' + FONT_MAX + '" step="' + FONT_STEP + '" value="' + s.fontPx + '" oninput="setFontPx(this.value)" aria-label="调整全部文字字号"><span class="aa big">A</span></div>' +
@@ -5004,7 +5132,7 @@ function viewProfile(){
   const notes = allNotes();
   const withThought = notes.filter(n => (n.thought || '').trim()).length;
   const loggedIn = cloudState.loggedIn;
-  const email = cloudState.email || p.email || (String(cloudState.phone || '').includes('@') ? cloudState.phone : '') || (cloudState.loggedIn ? String(cloudState.phone || '') : '');
+  const email = cloudState.email || p.email || '';
   return '<div class="page">' + pageHero('PROFILE', '我的',
     loggedIn ? '你的阅读身份与足迹。' : '当前以「读者」身份浏览，登录后可保存资料并同步。') +
     '<div class="profile-hero"><div class="profile-avatar">' + (p.avatar ? '<img src="' + esc(p.avatar) + '" alt="">' : (loggedIn ? '读' : '客')) + '</div><div>' +
@@ -5022,7 +5150,7 @@ function viewProfile(){
         (p.avatar ? '<button class="btn plain small" onclick="clearAvatar()">移除</button>' : '') +
         '<input type="file" id="pfAvatarFile" accept="image/*" style="display:none" onchange="pickAvatar(event)">' +
         '</div></div>' +
-        '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">登录账号：' + esc(email || '未获取') + '</div>' +
+        '<div class="muted" style="font-size:calc(11px * var(--fs));margin-bottom:10px">登录邮箱：' + esc(email || '未获取') + '</div>' +
         '<button class="btn" style="width:100%" onclick="saveProfile()">保存资料</button>'
       : '<div class="muted" style="font-size:calc(12px * var(--fs));line-height:1.9;margin-bottom:10px">书籍与笔记保存在本机。登录后可以设置昵称、签名，并同步到手机和电脑。</div>' +
         '<button class="btn" style="width:100%" onclick="openSyncSheet()">登录 / 注册</button>') +
@@ -5075,12 +5203,11 @@ function setTheme(theme){
 }
 
 function setCustomAccent(color){
-  state.settings.customAccent = color;
-  state.settings.theme = 'custom';
+  state.settings.customAccent = color || '';
   applySettings();
   saveState();
   render(true);
-  flash('已应用自定义配色');
+  flash('已应用强调色');
 }
 
 function setFontWeight(w){
@@ -6199,7 +6326,19 @@ viewReader = function(b){
   html += '<div class="chapter-title">' + esc(ch.title) + '</div>';
   html += '<div class="prose">';
   var chQuotesAll = b.quotes.filter(function(q){ return (q.chapter || 0) === ci; });
-  paras.forEach(function(p){ html += '<p>' + renderParaWithHighlights(p, chQuotesAll) + '</p>'; });
+  paras.forEach(function(p, pi){
+    const im = p.match(/^\s*\[\[IMG:([A-Za-z0-9_-]+)\]\]\s*$/);
+    if(im){
+      const obj = (ch.images || []).find(function(x){ return x && x.id === im[1] && x.src; });
+      if(obj){
+        html += '<div class="prose-img" data-para="' + pi + '"><img src="' + obj.src + '" alt="插图" loading="lazy" onclick="rfViewImage(this.src)"></div>';
+      }else{
+        html += '<div class="prose-img missing" data-para="' + pi + '">［本章插图未能加载］</div>';
+      }
+      return;
+    }
+    html += '<p>' + renderParaWithHighlights(p, chQuotesAll) + '</p>';
+  });
   if (!paras.length) html += '<p class="muted">（这一页是空的）</p>';
   html += '</div>';
 
